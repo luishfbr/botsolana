@@ -43,6 +43,7 @@ collector:
     - until_age_hours: 168          # 7 dias
       interval_seconds: 3600
   long_tail_interval_seconds: 86400 # 1 checagem por dia depois de 7 dias
+  snapshot_tick_seconds: 15         # De quanto em quanto tempo o agendador procura tokens devidos
   dead_liquidity_sol: "0"           # Liquidez zerada marca o token como morto (nunca apagado)
 
 providers:
@@ -52,6 +53,18 @@ providers:
     reconnect_initial_seconds: 1
     reconnect_max_seconds: 60
     ping_interval_seconds: 20
+
+  dexscreener:
+    base_url: "https://api.dexscreener.com"
+    max_requests_per_minute: 60     # Limite publicado: 300/min; usamos 1/5 dele
+    batch_size: 30                  # Máximo de tokens por chamada aceito pela API
+    timeout_seconds: 10
+
+  sol_brl:
+    binance_url: "https://api.binance.com/api/v3/ticker/price?symbol=SOLBRL"
+    coingecko_url: "https://api.coingecko.com/api/v3/simple/price?ids=solana&vs_currencies=brl"
+    cache_seconds: 60               # Cotação reaproveitada por até 1 minuto
+    timeout_seconds: 10
 
 fiscal:
   monthly_exempt_sales_limit_brl: "35000.00"

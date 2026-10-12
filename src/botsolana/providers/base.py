@@ -6,7 +6,8 @@ GeckoTerminal...) as implementa. Assim, trocar de provedor não mexe no coletor.
 
 from __future__ import annotations
 
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Sequence
+from decimal import Decimal
 from typing import Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -37,3 +38,35 @@ class MigrationSource(Protocol):
     """Fonte de eventos de migração em tempo real."""
 
     def events(self) -> AsyncGenerator[MigrationEvent]: ...
+
+
+class MarketSnapshot(BaseModel):
+    """Dados de mercado de um token num instante, já convertidos para SOL."""
+
+    model_config = ConfigDict(frozen=True)
+
+    mint: SolanaAddress
+    pair_address: SolanaAddress
+    dex_id: str = Field(max_length=50)
+    name: str | None = Field(default=None, max_length=200)
+    symbol: str | None = Field(default=None, max_length=50)
+    price_sol: Decimal | None
+    liquidity_sol: Decimal | None
+    market_cap_sol: Decimal | None
+    volume_5m_sol: Decimal | None
+    volume_1h_sol: Decimal | None
+    volume_24h_sol: Decimal | None
+
+
+class MarketDataSource(Protocol):
+    """Preço, liquidez, volume e market cap de vários tokens numa chamada."""
+
+    max_batch: int
+
+    async def fetch(self, mints: Sequence[str]) -> dict[str, MarketSnapshot]: ...
+
+
+class ExchangeRateSource(Protocol):
+    """Cotação de 1 SOL em BRL."""
+
+    async def sol_brl(self) -> Decimal: ...

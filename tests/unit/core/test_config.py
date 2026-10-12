@@ -113,3 +113,17 @@ def test_websocket_must_be_encrypted(tmp_path: Path, raw: dict[str, Any]) -> Non
     data["providers"]["pumpportal"]["ws_url"] = "ws://pumpportal.fun/api/data"
     with pytest.raises(ConfigError, match="wss://"):
         load_config(_write(tmp_path, data))
+
+
+def test_http_providers_must_use_https(tmp_path: Path, raw: dict[str, Any]) -> None:
+    data = copy.deepcopy(raw)
+    data["providers"]["dexscreener"]["base_url"] = "http://api.dexscreener.com"
+    with pytest.raises(ConfigError, match="https://"):
+        load_config(_write(tmp_path, data))
+
+
+def test_dexscreener_batch_is_capped_at_api_limit(tmp_path: Path, raw: dict[str, Any]) -> None:
+    data = copy.deepcopy(raw)
+    data["providers"]["dexscreener"]["batch_size"] = 31
+    with pytest.raises(ConfigError, match="batch_size"):
+        load_config(_write(tmp_path, data))

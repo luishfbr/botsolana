@@ -163,6 +163,7 @@ class SnapshotTier(_Frozen):
 class CollectorConfig(_Frozen):
     snapshot_schedule: tuple[SnapshotTier, ...] = Field(min_length=1)
     long_tail_interval_seconds: int = Field(ge=60)
+    snapshot_tick_seconds: int = Field(ge=1, le=60)
     dead_liquidity_sol: StrictDecimal
 
     @model_validator(mode="after")
@@ -206,8 +207,34 @@ class PumpPortalConfig(_Frozen):
         return self
 
 
+def _require_https(value: str) -> str:
+    if not value.startswith("https://"):
+        raise ValueError("URLs de provedores devem usar https://")
+    return value
+
+
+class DexScreenerConfig(_Frozen):
+    base_url: str
+    max_requests_per_minute: int = Field(ge=1, le=300)
+    batch_size: int = Field(ge=1, le=30)
+    timeout_seconds: int = Field(ge=1, le=60)
+
+    _https = field_validator("base_url")(_require_https)
+
+
+class SolBrlConfig(_Frozen):
+    binance_url: str
+    coingecko_url: str
+    cache_seconds: int = Field(ge=1, le=600)
+    timeout_seconds: int = Field(ge=1, le=60)
+
+    _https = field_validator("binance_url", "coingecko_url")(_require_https)
+
+
 class ProvidersConfig(_Frozen):
     pumpportal: PumpPortalConfig
+    dexscreener: DexScreenerConfig
+    sol_brl: SolBrlConfig
 
 
 class FiscalConfig(_Frozen):
