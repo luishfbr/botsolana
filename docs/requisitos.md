@@ -99,7 +99,7 @@ O sistema tem seis módulos, construídos nesta ordem; cada um é útil sozinho 
 
 **RF1 — Coletor de dados**
 
-- RF1.1 Detectar tokens novos na Solana em tempo real (websocket ou API de indexador).
+- RF1.1 Detectar tokens novos na Solana em tempo real (websocket ou API de indexador). "Tokens novos" são os que migram do pump.fun para um pool de DEX, acompanhados desde a migração (ADR 0004).
 - RF1.2 Para cada token, gravar snapshots periódicos: preço, liquidez do pool, market cap, volume, número de holders e top holders.
 - RF1.3 Frequência de snapshot maior nas primeiras horas de vida do token e menor depois (1 min nas primeiras 2h, 15 min até 48h, 1h até 7 dias e 1 checagem por dia até a morte do token).
 - RF1.4 Manter o histórico de tokens que morreram (liquidez zerada); nada é apagado.
@@ -257,7 +257,7 @@ O maior risco é a simulação parecer melhor que a realidade; quase todas as mi
 
 **Questões em aberto**
 
-- [ ] Qual provedor de dados principal (ex.: Helius, Birdeye) após comparar limites gratuitos?
+- [x] Qual provedor de dados principal? → PumpPortal (detecção), DexScreener (mercado), Helius gratuito com orçamento (holders), Binance (SOL/BRL). Ver ADR 0004.
 - [ ] Qual corretora brasileira para Pix e compra de SOL, confirmada como autorizada ou em autorização no BC?
 - [ ] Os percentuais de corte (−40%), alvo (2x) e tempo (6h) são mantidos após o paper trading?
 - [ ] O valor por trade de R$ 10 se paga diante dos custos fixos medidos na simulação?
