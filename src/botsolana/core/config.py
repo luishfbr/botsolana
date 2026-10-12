@@ -162,6 +162,7 @@ class SnapshotTier(_Frozen):
 
 class CollectorConfig(_Frozen):
     snapshot_schedule: tuple[SnapshotTier, ...] = Field(min_length=1)
+    long_tail_interval_seconds: int = Field(ge=60)
     dead_liquidity_sol: StrictDecimal
 
     @model_validator(mode="after")
@@ -173,12 +174,16 @@ class CollectorConfig(_Frozen):
             raise ValueError("dead_liquidity_sol não pode ser negativo")
         return self
 
-    def interval_for_age_hours(self, age_hours: Decimal) -> int | None:
-        """Intervalo de snapshot para a idade do token; `None` se já saiu da janela."""
+    def interval_for_age_hours(self, age_hours: Decimal) -> int:
+        """Intervalo de snapshot para a idade do token.
+
+        Depois da última faixa, vale o intervalo de cauda longa: o token só
+        deixa de ser monitorado quando morre (liquidez zerada).
+        """
         for tier in self.snapshot_schedule:
             if age_hours < tier.until_age_hours:
                 return tier.interval_seconds
-        return None
+        return self.long_tail_interval_seconds
 
 
 class FiscalConfig(_Frozen):

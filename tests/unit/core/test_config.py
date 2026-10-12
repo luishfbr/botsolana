@@ -91,7 +91,8 @@ def test_snapshot_interval_by_age() -> None:
     collector = load_config(REPO_CONFIG).collector
     assert collector.interval_for_age_hours(Decimal("0.5")) == 60
     assert collector.interval_for_age_hours(Decimal("2")) == 900
-    assert collector.interval_for_age_hours(Decimal("48")) is None
+    assert collector.interval_for_age_hours(Decimal("48")) == 3600
+    assert collector.interval_for_age_hours(Decimal("500")) == 86400
 
 
 def test_schedule_must_be_increasing(tmp_path: Path, raw: dict[str, Any]) -> None:
