@@ -1,0 +1,33 @@
+import json
+
+import pytest
+from pydantic import SecretStr
+
+from botsolana.core.logging import REDACTED, configure_logging, get_logger
+
+
+def test_logs_are_json_with_service_and_redaction(capsys: pytest.CaptureFixture[str]) -> None:
+    configure_logging(service="test")
+    get_logger("t").info(
+        "decision",
+        mint="So11111111111111111111111111111111111111112",
+        db_password="nope",  # noqa: S106 - valor falso para testar a redação
+        api_key="nope",
+        nested={"telegram_token": "nope", "ok": 1},
+        wrapped=SecretStr("nope"),
+    )
+    line = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert line["msg"] == "decision"
+    assert line["service"] == "test"
+    assert line["level"] == "info"
+    assert line["ts"].endswith("Z")
+    assert line["db_password"] == REDACTED
+    assert line["api_key"] == REDACTED
+    assert line["wrapped"] == REDACTED
+    assert line["nested"] == {"telegram_token": REDACTED, "ok": 1}
+    assert "nope" not in json.dumps(line)
+
+
+def test_invalid_level() -> None:
+    with pytest.raises(ValueError, match="nível"):
+        configure_logging(service="test", level="LOUD")

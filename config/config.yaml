@@ -1,0 +1,45 @@
+# Parâmetros de negócio do botsolana.
+#
+# - Único lugar onde ficam limites, percentuais e critérios (CLAUDE.md §4).
+# - NUNCA coloque segredos aqui: este arquivo é versionado.
+# - Valores monetários entre aspas, para serem lidos como Decimal exato.
+# - Os limites de banca também têm um teto no código (src/botsolana/core/limits.py)
+#   que esta configuração não consegue ultrapassar (RF4.5).
+# - Qualquer mudança aqui é uma mudança de risco: PR com justificativa.
+
+schema_version: 1
+
+bankroll:
+  total_brl: "200.00"            # Banca fechada: nunca é reposta
+  fee_reserve_brl: "20.00"       # Reserva em SOL para taxas, nunca usada em trade
+  trade_size_brl: "10.00"        # Valor por operação
+  max_open_positions: 4
+  max_trades_per_day: 5          # Teto, nunca meta
+  max_daily_loss_brl: "20.00"    # Atingiu: pausa até 00:00 do dia seguinte
+  stop_below_brl: "100.00"       # Capital abaixo disso: bot desliga
+  daily_reset_timezone: "America/Sao_Paulo"
+
+entry:
+  max_price_impact_pct: "2.0"    # Impacto de preço máximo na cotação do agregador
+
+exit:                             # Hipóteses iniciais, calibradas no paper trading
+  stop_loss_pct: "40.0"          # Corte de perda: −40% do preço efetivo de entrada
+  take_profit_multiple: "2.0"    # Ao atingir 2x...
+  take_profit_sell_fraction: "0.5"   # ...vende 50%; o resto vai para stop no preço de entrada
+  max_holding_hours: 6           # Sem atingir o alvo nesse tempo, vende tudo
+  emergency_liquidity_drop_pct: "50.0"
+  emergency_liquidity_window_minutes: 5
+
+collector:
+  # RF1.3: frequência maior no início da vida do token.
+  # Cada faixa vale até `until_age_hours`; depois da última, o token deixa de ser monitorado.
+  snapshot_schedule:
+    - until_age_hours: 2
+      interval_seconds: 60
+    - until_age_hours: 48
+      interval_seconds: 900
+  dead_liquidity_sol: "0"        # RF1.4: liquidez zerada marca o token como morto (nunca apagado)
+
+fiscal:
+  monthly_exempt_sales_limit_brl: "35000.00"
+  alert_thresholds_pct: ["50", "80", "100"]
