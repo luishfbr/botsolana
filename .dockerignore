@@ -1,0 +1,22 @@
+# Nunca enviar segredos, dados ou ambiente local para o contexto de build.
+.git
+.github
+.env
+.env.*
+secrets
+data
+backups
+exports
+logs
+.venv
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.coverage
+htmlcov
+tests
+docs
+*.duckdb
+*.log

@@ -1,0 +1,78 @@
+# botsolana — orquestração local (Fases 0 a 2) e na VPS (Fase 3).
+#
+# Primeira vez:
+#   uv run python scripts/generate_secrets.py
+#   docker compose up -d
+#
+# Segurança (CLAUDE.md §6):
+#   - Nenhuma porta do banco é publicada no host.
+#   - A rede "backend" é interna: sem acesso à internet.
+#   - Segredos só como Docker secrets (arquivos em ./secrets), nunca em `environment`.
+
+name: botsolana
+
+x-hardening: &hardening
+  security_opt:
+    - no-new-privileges:true
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "5"
+
+services:
+  db:
+    <<: *hardening
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: botsolana
+      # *_FILE aponta para o arquivo do secret; a senha não fica em variável.
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_admin_password
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=scram-sha-256"
+      TZ: UTC
+      PGTZ: UTC
+    secrets:
+      - db_admin_password
+      - db_owner_password
+      - db_collector_password
+      - db_dashboard_password
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/initdb.d:/docker-entrypoint-initdb.d:ro
+    networks:
+      - backend
+    # Sistema de arquivos só leitura; só os diretórios que o Postgres precisa são graváveis.
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/run/postgresql
+    # Remove todas as capabilities e devolve só as que o entrypoint oficial usa
+    # para ajustar permissões do volume antes de baixar para o usuário postgres.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    shm_size: 256mb
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d botsolana"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+networks:
+  backend:
+    internal: true
+
+volumes:
+  pgdata:
+
+secrets:
+  db_admin_password:
+    file: ./secrets/db_admin_password
+  db_owner_password:
+    file: ./secrets/db_owner_password
+  db_collector_password:
+    file: ./secrets/db_collector_password
+  db_dashboard_password:
+    file: ./secrets/db_dashboard_password
