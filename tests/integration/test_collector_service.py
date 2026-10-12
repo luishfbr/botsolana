@@ -21,6 +21,24 @@ MINT = "So11111111111111111111111111111111111111112"
 ROOT = Path(__file__).resolve().parents[2]
 
 
+class FakeMarket:
+    max_batch = 30
+
+    def __init__(self, *_args: Any) -> None: ...
+
+    async def fetch(self, mints: Any) -> dict[str, Any]:
+        return {}
+
+
+class FakeRates:
+    def __init__(self, *_args: Any) -> None: ...
+
+    async def sol_brl(self) -> Any:
+        from decimal import Decimal
+
+        return Decimal(850)
+
+
 class FakeStream:
     def __init__(self, _config: Any, listener: ConnectionListener) -> None:
         self._listener = listener
@@ -55,6 +73,8 @@ async def test_service_detects_token_and_records_shutdown_gap(
     monkeypatch.setenv(DATABASE_URL_ENV, database_url)
     monkeypatch.setenv("BOTSOLANA_CONFIG", str(ROOT / "config" / "config.yaml"))
     monkeypatch.setattr(service, "PumpPortalMigrationStream", FakeStream)
+    monkeypatch.setattr(service, "DexScreenerClient", FakeMarket)
+    monkeypatch.setattr(service, "SolBrlRate", FakeRates)
     monkeypatch.setattr(service, "HEALTH_FILE", tmp_path / "health")
 
     await service.run()
@@ -63,7 +83,18 @@ async def test_service_detects_token_and_records_shutdown_gap(
         tokens = (await conn.execute(text("SELECT mint, source FROM botsolana.tokens"))).all()
         gaps = (
             await conn.execute(
-                text("SELECT component, ended_at, reason FROM botsolana.collector_gaps ORDER BY id")
+                text(
+                    "SELECT component, ended_at, reason FROM botsolana.collector_gaps"
+                    " WHERE component = 'detector' ORDER BY id"
+                )
+            )
+        ).all()
+        open_gaps = (
+            await conn.execute(
+                text(
+                    "SELECT component, reason FROM botsolana.collector_gaps"
+                    " WHERE ended_at IS NULL ORDER BY component"
+                )
             )
         ).all()
 
@@ -72,4 +103,8 @@ async def test_service_detects_token_and_records_shutdown_gap(
     assert gaps[0][0] == "detector"
     assert gaps[0][1] is not None
     assert (gaps[-1][0], gaps[-1][1], gaps[-1][2]) == ("detector", None, REASON_SHUTDOWN)
+    # Uma lacuna aberta por componente após o desligamento. A do mercado pode ser a
+    # de inicialização se o primeiro ciclo não chegou a rodar antes do encerramento.
+    assert [g[0] for g in open_gaps] == ["detector", "market_data"]
+    assert open_gaps[0][1] == REASON_SHUTDOWN
     assert (tmp_path / "health").exists()
