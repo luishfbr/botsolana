@@ -91,9 +91,35 @@ services:
       db:
         condition: service_healthy
 
+  # Coletor (RF1): detecta migrações e registra lacunas. Precisa de internet
+  # (rede "egress") para falar com os provedores; usa o papel botsolana_collector.
+  collector:
+    <<: [*hardening, *app]
+    command: ["botsolana.collector"]
+    environment:
+      <<: *app-env
+      BOTSOLANA_DB_USER: botsolana_collector
+      BOTSOLANA_DB_PASSWORD_SECRET: db_collector_password
+    secrets:
+      - db_collector_password
+    networks:
+      - backend
+      - egress
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-m", "botsolana.collector.health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
 networks:
   backend:
     internal: true
+  # Saída para a internet, só para os serviços que falam com provedores externos.
+  egress: {}
 
 volumes:
   pgdata:

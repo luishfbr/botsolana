@@ -186,6 +186,30 @@ class CollectorConfig(_Frozen):
         return self.long_tail_interval_seconds
 
 
+class PumpPortalConfig(_Frozen):
+    ws_url: str
+    reconnect_initial_seconds: int = Field(ge=1)
+    reconnect_max_seconds: int = Field(ge=1)
+    ping_interval_seconds: int = Field(ge=5)
+
+    @field_validator("ws_url")
+    @classmethod
+    def _secure_websocket(cls, value: str) -> str:
+        if not value.startswith("wss://"):
+            raise ValueError("ws_url deve usar wss:// (conexão criptografada)")
+        return value
+
+    @model_validator(mode="after")
+    def _backoff_range(self) -> Self:
+        if self.reconnect_max_seconds < self.reconnect_initial_seconds:
+            raise ValueError("reconnect_max_seconds deve ser >= reconnect_initial_seconds")
+        return self
+
+
+class ProvidersConfig(_Frozen):
+    pumpportal: PumpPortalConfig
+
+
 class FiscalConfig(_Frozen):
     monthly_exempt_sales_limit_brl: StrictDecimal
     alert_thresholds_pct: tuple[StrictDecimal, ...] = Field(min_length=1)
@@ -207,6 +231,7 @@ class AppConfig(_Frozen):
     entry: EntryConfig
     exit: ExitConfig
     collector: CollectorConfig
+    providers: ProvidersConfig
     fiscal: FiscalConfig
 
 

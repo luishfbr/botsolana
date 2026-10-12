@@ -1,0 +1,139 @@
+"""Coletor contra o banco real, com as permissões do papel botsolana_collector."""
+
+from __future__ import annotations
+
+from collections.abc import AsyncGenerator, AsyncIterator
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from alembic.config import Config
+from sqlalchemy import text
+from sqlalchemy.engine import make_url
+from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+
+from botsolana.collector.detector import MigrationDetector
+from botsolana.collector.gaps import REASON_SHUTDOWN, REASON_UNEXPECTED, GapTracker
+from botsolana.collector.repository import CollectorRepository
+from botsolana.core.clock import FrozenClock
+from botsolana.providers.base import MigrationEvent
+
+T0 = datetime(2026, 10, 12, 15, 0, tzinfo=UTC)
+MINT_A = "So11111111111111111111111111111111111111112"
+MINT_B = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+COMPONENT = "detector"
+
+
+@pytest.fixture
+async def admin(migrated: Config, database_url: str) -> AsyncIterator[AsyncEngine]:
+    engine = create_async_engine(make_url(database_url))
+
+    async def truncate() -> None:
+        async with engine.begin() as conn:
+            await conn.execute(
+                text(
+                    "TRUNCATE botsolana.collector_gaps, botsolana.token_snapshots,"
+                    " botsolana.tokens RESTART IDENTITY CASCADE"
+                )
+            )
+
+    # Estes testes fazem commit de verdade: limpa antes e depois para não afetar os outros.
+    await truncate()
+    yield engine
+    await truncate()
+    await engine.dispose()
+
+
+@pytest.fixture
+async def repo(admin: AsyncEngine, database_url: str) -> AsyncIterator[CollectorRepository]:
+    """Repositório conectado COM o papel do coletor, quando ele existe no banco."""
+    async with admin.connect() as conn:
+        has_role = (
+            await conn.execute(text("SELECT 1 FROM pg_roles WHERE rolname = 'botsolana_collector'"))
+        ).first() is not None
+    connect_args = {"server_settings": {"role": "botsolana_collector"}} if has_role else {}
+    engine = create_async_engine(make_url(database_url), connect_args=connect_args)
+    yield CollectorRepository(engine)
+    await engine.dispose()
+
+
+async def _gaps(admin: AsyncEngine) -> list[tuple[datetime, datetime | None, str]]:
+    async with admin.connect() as conn:
+        rows = await conn.execute(
+            text("SELECT started_at, ended_at, reason FROM botsolana.collector_gaps ORDER BY id")
+        )
+        return [(r[0], r[1], r[2]) for r in rows]
+
+
+async def test_token_insert_is_idempotent(repo: CollectorRepository, admin: AsyncEngine) -> None:
+    event = MigrationEvent(mint=MINT_A)
+    assert await repo.insert_migrated_token(event, source="test", detected_at=T0)
+    assert not await repo.insert_migrated_token(event, source="test", detected_at=T0)
+    async with admin.connect() as conn:
+        row = (
+            await conn.execute(
+                text("SELECT decimals, launch_platform, source FROM botsolana.tokens")
+            )
+        ).one()
+    assert tuple(row) == (6, "pump.fun", "test")
+
+
+async def test_gap_open_close_cycle(repo: CollectorRepository, admin: AsyncEngine) -> None:
+    clock = FrozenClock(T0)
+    tracker = GapTracker(repo, clock, COMPONENT)
+
+    await tracker.on_disconnected("OSError: refused")
+    clock.advance(timedelta(minutes=1))
+    await tracker.on_disconnected("OSError: refused")  # segunda queda: mesma lacuna
+    clock.advance(timedelta(minutes=4))
+    await tracker.on_connected()
+    await tracker.on_connected()  # conectar de novo sem lacuna aberta não faz nada
+
+    assert await _gaps(admin) == [(T0, T0 + timedelta(minutes=5), "OSError: refused")]
+
+
+async def test_unexpected_stop_is_estimated_from_last_activity(
+    repo: CollectorRepository, admin: AsyncEngine
+) -> None:
+    await repo.insert_migrated_token(MigrationEvent(mint=MINT_A), source="t", detected_at=T0)
+    restart = T0 + timedelta(hours=3)
+    tracker = GapTracker(repo, FrozenClock(restart), COMPONENT)
+
+    await tracker.reconcile_on_startup()
+    await tracker.on_connected()
+
+    assert await _gaps(admin) == [(T0, restart, REASON_UNEXPECTED)]
+
+
+async def test_clean_shutdown_gap_is_kept_on_restart(
+    repo: CollectorRepository, admin: AsyncEngine
+) -> None:
+    clock = FrozenClock(T0)
+    tracker = GapTracker(repo, clock, COMPONENT)
+    await tracker.on_shutdown()
+
+    clock.advance(timedelta(hours=8))
+    await tracker.reconcile_on_startup()  # não cria outra lacuna
+    await tracker.on_connected()
+
+    assert await _gaps(admin) == [(T0, T0 + timedelta(hours=8), REASON_SHUTDOWN)]
+
+
+class FakeSource:
+    def __init__(self, events: list[MigrationEvent]) -> None:
+        self._events = events
+
+    async def events(self) -> AsyncGenerator[MigrationEvent]:
+        for event in self._events:
+            yield event
+
+
+async def test_detector_stores_each_new_token_once(
+    repo: CollectorRepository, admin: AsyncEngine
+) -> None:
+    events = [MigrationEvent(mint=MINT_A), MigrationEvent(mint=MINT_B), MigrationEvent(mint=MINT_A)]
+    detector = MigrationDetector(FakeSource(events), repo, FrozenClock(T0), source_name="fake")
+    await detector.run()
+
+    async with admin.connect() as conn:
+        mints = (await conn.execute(text("SELECT mint FROM botsolana.tokens ORDER BY mint"))).all()
+    assert sorted(m[0] for m in mints) == sorted([MINT_A, MINT_B])

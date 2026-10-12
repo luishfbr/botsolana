@@ -10,7 +10,7 @@ O objetivo é aprender e medir com honestidade se a estratégia tem expectativa 
 
 | Fase | Conteúdo | Status |
 | --- | --- | --- |
-| 0 — Fundação | Estrutura, Docker, banco, coletor (RF1), painel básico (RF6) | 🚧 em andamento |
+| 0 — Fundação | Estrutura, Docker, banco, coletor (RF1), painel básico (RF6) | 🚧 em andamento — detecção de tokens pronta; snapshots a seguir |
 | 1 — Screener e alertas | RF2, RF5 | ⏳ |
 | 2 — Paper trading | RF3 | ⏳ |
 | 3 — Operação real | RF4 (15 dias) | ⏳ |
@@ -41,9 +41,22 @@ uv sync                                   # ambiente de desenvolvimento
 uv run pre-commit install                 # verificações antes de cada commit
 uv run python scripts/generate_secrets.py # senhas do banco em secrets/ (não versionadas)
 
-docker compose up -d                      # sobe o PostgreSQL
-docker compose ps                         # o serviço db deve ficar "healthy"
+docker compose up -d --build             # banco, migrações e coletor
+docker compose ps                         # db e collector devem ficar "healthy"
+docker compose logs -f collector          # eventos do coletor, em JSON
 ```
+
+### Conferindo o coletor
+
+```bash
+# Tokens detectados e lacunas de coleta (RF1.1 e RF1.5)
+docker compose exec db psql -U postgres -d botsolana -c \
+  "SELECT mint, detected_at FROM botsolana.tokens ORDER BY detected_at DESC LIMIT 10;"
+docker compose exec db psql -U postgres -d botsolana -c \
+  "SELECT component, started_at, ended_at, reason FROM botsolana.collector_gaps ORDER BY id;"
+```
+
+O `psql` pede a senha de administrador, que está em `secrets/db_admin_password`.
 
 ### Verificações locais
 

@@ -45,6 +45,14 @@ collector:
   long_tail_interval_seconds: 86400 # 1 checagem por dia depois de 7 dias
   dead_liquidity_sol: "0"           # Liquidez zerada marca o token como morto (nunca apagado)
 
+providers:
+  # Endpoints públicos (sem segredos). Chaves de API ficam em secrets/.
+  pumpportal:
+    ws_url: "wss://pumpportal.fun/api/data"
+    reconnect_initial_seconds: 1
+    reconnect_max_seconds: 60
+    ping_interval_seconds: 20
+
 fiscal:
   monthly_exempt_sales_limit_brl: "35000.00"
   alert_thresholds_pct: ["50", "80", "100"]

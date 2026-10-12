@@ -106,3 +106,10 @@ def test_app_config_schema_version_is_pinned(raw: dict[str, Any]) -> None:
     data["schema_version"] = 2
     with pytest.raises(ValueError, match="schema_version"):
         AppConfig.model_validate(data)
+
+
+def test_websocket_must_be_encrypted(tmp_path: Path, raw: dict[str, Any]) -> None:
+    data = copy.deepcopy(raw)
+    data["providers"]["pumpportal"]["ws_url"] = "ws://pumpportal.fun/api/data"
+    with pytest.raises(ConfigError, match="wss://"):
+        load_config(_write(tmp_path, data))
