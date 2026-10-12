@@ -22,8 +22,11 @@ import structlog
 from pydantic import SecretStr
 
 REDACTED = "[REDACTED]"
+# "token" sozinho NÃO entra: aqui "token" é o ativo negociado (mint, token_amount...).
+# Só nomes de credenciais: auth_token, bot_token, telegram_token, api_key, password...
 _SENSITIVE_KEY = re.compile(
-    r"(pass(word)?|secret|token|api[_-]?key|private[_-]?key|seed|mnemonic|authorization|cookie)",
+    r"(pass(word)?|secret|api[_-]?key|private[_-]?key|seed|mnemonic|authorization|cookie"
+    r"|(auth|access|refresh|bearer|bot|telegram|session)[_-]?token)",
     re.IGNORECASE,
 )
 
@@ -47,8 +50,11 @@ def redact_secrets(
     return event_dict
 
 
-def configure_logging(service: str, level: str = "INFO") -> None:
-    """Configura structlog e o logging padrão para emitir JSON no stdout."""
+def configure_logging(service: str, level: str = "INFO", *, cache: bool = True) -> None:
+    """Configura structlog e o logging padrão para emitir JSON no stdout.
+
+    `cache=False` só em testes, para o logger seguir o stdout capturado pelo pytest.
+    """
     numeric_level = logging.getLevelNamesMapping().get(level.upper())
     if numeric_level is None:
         raise ValueError(f"nível de log inválido: {level}")
@@ -65,8 +71,8 @@ def configure_logging(service: str, level: str = "INFO") -> None:
             structlog.processors.JSONRenderer(),
         ],
         wrapper_class=structlog.make_filtering_bound_logger(numeric_level),
-        logger_factory=structlog.PrintLoggerFactory(file=sys.stdout),
-        cache_logger_on_first_use=True,
+        logger_factory=structlog.PrintLoggerFactory(),
+        cache_logger_on_first_use=cache,
     )
     structlog.contextvars.clear_contextvars()
     structlog.contextvars.bind_contextvars(service=service)

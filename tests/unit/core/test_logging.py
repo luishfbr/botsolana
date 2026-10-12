@@ -7,7 +7,7 @@ from botsolana.core.logging import REDACTED, configure_logging, get_logger
 
 
 def test_logs_are_json_with_service_and_redaction(capsys: pytest.CaptureFixture[str]) -> None:
-    configure_logging(service="test")
+    configure_logging(service="test", cache=False)
     get_logger("t").info(
         "decision",
         mint="So11111111111111111111111111111111111111112",
@@ -15,6 +15,7 @@ def test_logs_are_json_with_service_and_redaction(capsys: pytest.CaptureFixture[
         api_key="nope",
         nested={"telegram_token": "nope", "ok": 1},
         wrapped=SecretStr("nope"),
+        token_amount="1000",  # noqa: S106 - quantidade do ativo, não credencial
     )
     line = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     assert line["msg"] == "decision"
@@ -26,6 +27,7 @@ def test_logs_are_json_with_service_and_redaction(capsys: pytest.CaptureFixture[
     assert line["wrapped"] == REDACTED
     assert line["nested"] == {"telegram_token": REDACTED, "ok": 1}
     assert "nope" not in json.dumps(line)
+    assert line["token_amount"] == "1000"  # noqa: S105 - "token" do domínio não é credencial
 
 
 def test_invalid_level() -> None:
