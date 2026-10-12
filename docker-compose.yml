@@ -11,6 +11,20 @@
 
 name: botsolana
 
+x-app: &app
+  build:
+    context: .
+    dockerfile: docker/Dockerfile
+  image: botsolana:local
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop: [ALL]
+  environment: &app-env
+    BOTSOLANA_DB_HOST: db
+    BOTSOLANA_DB_NAME: botsolana
+    TZ: UTC
+
 x-hardening: &hardening
   security_opt:
     - no-new-privileges:true
@@ -59,6 +73,23 @@ services:
       timeout: 5s
       retries: 10
       start_period: 30s
+
+  # Aplica as migrações e termina. Roda antes de qualquer serviço que use o banco.
+  migrate:
+    <<: [*hardening, *app]
+    restart: "no"
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      <<: *app-env
+      BOTSOLANA_DB_USER: botsolana_owner
+      BOTSOLANA_DB_PASSWORD_SECRET: db_owner_password
+    secrets:
+      - db_owner_password
+    networks:
+      - backend
+    depends_on:
+      db:
+        condition: service_healthy
 
 networks:
   backend:

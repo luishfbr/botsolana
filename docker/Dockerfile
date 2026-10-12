@@ -45,6 +45,8 @@ ENV PATH="/app/.venv/bin:$PATH" \
 WORKDIR /app
 COPY --from=builder --chown=root:root /app/.venv /app/.venv
 COPY --chown=root:root config ./config
+COPY --chown=root:root alembic.ini ./alembic.ini
+COPY --chown=root:root migrations ./migrations
 
 # Código e configuração pertencem ao root e são só leitura para o processo.
 USER botsolana

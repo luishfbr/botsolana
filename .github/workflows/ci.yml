@@ -57,6 +57,21 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
       - run: uv sync
+      # Mesmo script que o container do banco roda na criação do volume,
+      # para que os testes de permissão rodem com os papéis reais.
+      - name: Cria os papéis do banco
+        env:
+          PGHOST: localhost
+          PGPASSWORD: ci-only-password
+          POSTGRES_USER: botsolana_test
+          POSTGRES_DB: botsolana_test
+        run: |
+          sudo mkdir -p /run/secrets
+          for name in db_owner_password db_collector_password db_dashboard_password; do
+            openssl rand -base64 32 | sudo tee "/run/secrets/$name" > /dev/null
+          done
+          sudo chmod 644 /run/secrets/*
+          sh docker/postgres/initdb.d/01-roles.sh
       - run: uv run pytest --cov --cov-report=term-missing
 
   dependencies:
