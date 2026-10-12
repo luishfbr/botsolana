@@ -1,0 +1,94 @@
+name: CI
+
+on:
+  push:
+    branches: ["main", "fase-*", "fix/*"]
+  pull_request:
+    branches: ["main"]
+
+# Menor privilégio: o CI só lê o repositório.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_FROZEN: "1"
+
+jobs:
+  quality:
+    name: Lint, tipos e segurança estática
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Actions fixadas por SHA de commit (a tag é só referência).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+      - run: uv sync
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy
+      - run: uv run bandit -c pyproject.toml -r src
+
+  tests:
+    name: Testes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: botsolana_test
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: botsolana_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U botsolana_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      BOTSOLANA_TEST_DATABASE_URL: postgresql+asyncpg://botsolana_test:ci-only-password@localhost:5432/botsolana_test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+      - run: uv sync
+      - run: uv run pytest --cov --cov-report=term-missing
+
+  dependencies:
+    name: Vulnerabilidades em dependências
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+      - run: uv sync
+      - run: uv export --all-groups --no-emit-project -o "$RUNNER_TEMP/requirements.txt"
+      - run: uv run pip-audit --disable-pip -r "$RUNNER_TEMP/requirements.txt"
+
+  secrets:
+    name: Varredura de segredos
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Binário oficial com checksum fixado; varre todo o histórico do Git.
+      - name: gitleaks
+        env:
+          GITLEAKS_VERSION: "8.30.1"
+          GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+        run: |
+          curl -sSLf -o gitleaks.tar.gz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum --check
+          tar -xzf gitleaks.tar.gz gitleaks
+          ./gitleaks git . --redact --verbose
