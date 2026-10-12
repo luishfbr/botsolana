@@ -88,7 +88,7 @@ Todos os parâmetros ficam num arquivo de configuração, nunca espalhados no c�
 1. **Corte de perda:** preço efetivo de venda −40% em relação à entrada.
 2. **Realização parcial:** ao atingir 2x, vende 50% da posição; o restante segue com corte de perda no preço de entrada.
 3. **Saída por tempo:** sem atingir 2x em 6 horas, vende tudo.
-4. **Saída de emergência:** queda de liquidez do pool acima de 50% em uma janela curta, ou mint/freeze authority reativada.
+4. **Saída de emergência:** queda de liquidez do pool acima de 50% em 5 minutos, ou mint/freeze authority reativada.
 5. **Kill switch:** comando manual que vende todas as posições e desliga o bot.
 
 Os percentuais de corte, alvo e tempo são hipóteses iniciais. O paper trading serve justamente para calibrá-los com dados.
@@ -101,7 +101,7 @@ O sistema tem seis módulos, construídos nesta ordem; cada um é útil sozinho 
 
 - RF1.1 Detectar tokens novos na Solana em tempo real (websocket ou API de indexador).
 - RF1.2 Para cada token, gravar snapshots periódicos: preço, liquidez do pool, market cap, volume, número de holders e top holders.
-- RF1.3 Frequência de snapshot maior nas primeiras horas de vida do token e menor depois (ex.: 1 min nas primeiras 2h, 15 min até 48h).
+- RF1.3 Frequência de snapshot maior nas primeiras horas de vida do token e menor depois (1 min nas primeiras 2h, 15 min até 48h, 1h até 7 dias e 1 checagem por dia até a morte do token).
 - RF1.4 Manter o histórico de tokens que morreram (liquidez zerada); nada é apagado.
 - RF1.5 Registrar falhas e lacunas de coleta, com horário de início e fim.
 
@@ -194,17 +194,18 @@ Cada módulo é um container independente: se o screener cair, o coletor continu
 
 ## Modelo de dados
 
-Sete tabelas cobrem o projeto; `trades` serve à simulação e à operação real, separadas pela coluna `modo`.
+Oito tabelas cobrem o projeto; `trades` serve à simulação e à operação real, separadas pela coluna `modo`. Cada compra ou venda é uma linha em `trade_fills` (ver ADR 0003).
 
 | Tabela | Uma linha por | Colunas principais |
 | --- | --- | --- |
-| `tokens` | token detectado | mint (contrato), nome, símbolo, criador, criado_em, pool, mint_authority, freeze_authority |
-| `token_snapshots` | token × momento | token, ts, preço_sol, liquidez_sol, market_cap, volume, holders, top10_pct_ajustado |
-| `screener_results` | token × avaliação | token, ts, resultado de cada critério, score, aprovado |
-| `trades` | operação | id, modo (paper/real), token, entrada_ts, saída_ts, qtd, preço_efetivo_entrada, preço_efetivo_saída, motivo_saída, tx_hash |
-| `trade_costs` | custo de uma operação | trade, tipo (rede, prioridade, agregador, aluguel, penalidade), valor_sol, valor_brl |
-| `bankroll_events` | movimento da banca | ts, modo, tipo (trade, taxa, pausa, stop), saldo_antes, saldo_depois |
-| `collector_gaps` | lacuna de coleta | início, fim, motivo |
+| `tokens` | token detectado | mint (contrato), nome, símbolo, criador, criado_em, pool, mint_authority, freeze_authority, morto_em |
+| `token_snapshots` | token × momento | token, ts, preço_sol, liquidez_sol, market_cap_sol, volume, holders, top10_pct_ajustado, cotação SOL/BRL |
+| `screener_results` | token × avaliação | token, ts, versão do screener, resultado de cada critério (JSONB), score, aprovado |
+| `trades` | posição | id, modo (paper/real), token, status, aberta_em, fechada_em, motivo_final, checklist que aprovou a entrada |
+| `trade_fills` | compra ou venda | posição, lado, motivo, qtd, sol, preço_cotado, preço_efetivo, impacto, rota, valor_brl, tx_hash |
+| `trade_costs` | custo de uma operação | posição, execução, tipo (rede, prioridade, agregador, pool, aluguel, devolução, penalidade), valor_sol, valor_brl |
+| `bankroll_events` | movimento da banca | ts, modo, tipo, variação e saldo antes/depois em SOL e BRL |
+| `collector_gaps` | lacuna de coleta | componente, início, fim, motivo |
 
 - Todo valor monetário é gravado em SOL e em BRL, com a cotação SOL/BRL usada.
 - Horários em UTC no banco; o painel exibe em horário de Brasília.
