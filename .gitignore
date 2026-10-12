@@ -1,0 +1,65 @@
+# =========================================================
+# Segredos — NUNCA versionar (ver SECURITY.md)
+# =========================================================
+.env
+.env.*
+!.env.example
+secrets/*
+!secrets/.gitkeep
+!secrets/README.md
+*.pem
+*.key
+*.keypair
+*keypair*.json
+id.json
+wallet*.json
+
+# =========================================================
+# Python
+# =========================================================
+__pycache__/
+*.py[cod]
+*.so
+.venv/
+venv/
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Ferramentas
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+
+# =========================================================
+# Dados locais (banco, backups, exportações, análises)
+# =========================================================
+data/
+backups/
+exports/
+*.duckdb
+*.duckdb.wal
+*.sqlite
+*.sqlite3
+*.dump
+*.sql.gz
+
+# Logs
+logs/
+*.log
+
+# =========================================================
+# Editores e sistema operacional
+# =========================================================
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
