@@ -20,7 +20,7 @@ env:
 jobs:
   quality:
     name: Lint, tipos e segurança estática
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       # Actions fixadas por SHA de commit (a tag é só referência).
@@ -36,7 +36,7 @@ jobs:
 
   tests:
     name: Testes
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
       postgres:
@@ -76,7 +76,7 @@ jobs:
 
   dependencies:
     name: Vulnerabilidades em dependências
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -89,7 +89,7 @@ jobs:
 
   secrets:
     name: Varredura de segredos
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
