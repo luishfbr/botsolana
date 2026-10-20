@@ -1,4 +1,5 @@
-# Instalação (uma vez por máquina):  uv run pre-commit install
+# Instalação (uma vez por máquina):  uv run python scripts/install_git_hooks.py
+#   (instala este pre-commit e o pre-push que protege a main; ver ADR 0007)
 # Rodar em tudo:                     uv run pre-commit run --all-files
 #
 # ruff e mypy rodam pelo ambiente do uv, para usar exatamente as versões do uv.lock.

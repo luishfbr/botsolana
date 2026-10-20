@@ -39,7 +39,7 @@ cd botsolana
 git checkout fase-0-fundacao
 
 uv sync                                   # ambiente de desenvolvimento
-uv run pre-commit install                 # verificações antes de cada commit
+uv run python scripts/install_git_hooks.py  # pre-commit + bloqueio de push na main (ADR 0007)
 uv run python scripts/generate_secrets.py # senhas do banco em secrets/ (não versionadas)
 
 docker compose up -d --build             # banco, migrações e coletor

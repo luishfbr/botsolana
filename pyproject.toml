@@ -65,6 +65,9 @@ select = [
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101"]   # assert é o normal em testes
 "migrations/**" = ["N999", "E501"]  # SQL gerado pelo Alembic tem linhas longas
+# Hooks do Git: chamam só `git`/`pre-commit` pelo PATH, com argumentos fixos e sem shell.
+"scripts/git_hooks/*" = ["S603", "S607"]
+"scripts/install_git_hooks.py" = ["S603", "S607"]
 
 # ---------------------------------------------------------------- mypy
 [tool.mypy]
