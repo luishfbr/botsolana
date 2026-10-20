@@ -1,0 +1,71 @@
+# Runbook — Painel web
+
+Painel só leitura do RF6, mais a aba Operação (ADR 0008). Roda no container `dashboard` e lê o banco com o papel `botsolana_dashboard`, que só tem `SELECT`.
+
+## Acesso
+
+| Onde | Endereço |
+| --- | --- |
+| PC local (Fases 0 a 2) | <http://127.0.0.1:8090> |
+| VPS (Fase 3) | túnel SSH, depois <http://127.0.0.1:8090> |
+
+A porta só é publicada em `127.0.0.1` e nunca fica exposta na rede. Na VPS:
+
+```bash
+ssh -N -L 8090:127.0.0.1:8090 usuario@vps
+```
+
+Use `http://127.0.0.1:8090`, não `localhost` nem o IP da máquina: o cookie de sessão é `Secure`, e os navegadores só aceitam esse cookie sem HTTPS em `127.0.0.1` e `localhost`. **Safari:** se o login voltar sempre para a tela de senha, use Chrome ou Firefox.
+
+## Senha
+
+```bash
+uv run python scripts/set_dashboard_password.py   # cria ou troca (mínimo de 16 caracteres)
+docker compose up -d --force-recreate dashboard    # aplica a senha nova
+```
+
+O sistema guarda só o hash Argon2, em `secrets/dashboard_password_hash`. Esqueceu a senha? Rode o script de novo.
+
+- **Tentativas:** 5 senhas erradas em 15 minutos bloqueiam o login por 15 minutos, inclusive para a senha certa. O bloqueio vale para todos os acessos, porque atrás do túnel todos chegam do mesmo endereço. Reiniciar o container zera o bloqueio.
+- **Sessão:** expira após 30 minutos sem uso, ou 12 horas depois do login. Reiniciar o painel desloga.
+- **Parâmetros:** todos ficam na seção `dashboard` do `config/config.yaml`.
+
+## O que cada indicador significa
+
+**Operação** (atualiza sozinha a cada 30 s)
+
+- **Serviço collector:** "Rodando" se o último batimento tem menos de 90 s. O coletor grava um batimento a cada 30 s em `service_heartbeats`.
+- **Janela de coleta:** dentro da janela, o coletor detecta tokens novos e busca dados on-chain. Fora dela, só atualiza o mercado dos tokens já detectados (ADR 0006).
+- **Gate da Fase 0:** horas seguidas desde o fim da última lacuna de falha.
+  - Pausa planejada (`planned_pause`) **não** zera a contagem.
+  - Uma lacuna de falha aberta ou um batimento parado mantêm a contagem em zero, e o motivo aparece embaixo da barra.
+- **Créditos da Helius:** contados pelo próprio coletor (`provider_usage`). O mês é o mês civil em UTC. A Helius renova os créditos no ciclo de cobrança, então confira também o painel da Helius.
+- **Lacunas:** as 30 mais recentes. As abertas aparecem destacadas.
+
+**Carteira de teste:** transações da carteira em `collector.test_wallet.address`, importadas pelo coletor a cada 5 minutos. Os valores em R$ usam a cotação do momento da importação.
+
+**P&L** (Simulado ou Real)
+
+- **Resultado:** vendas − compras − custos, em SOL e em R$. Cada linha usa a cotação do seu momento.
+- **Taxa de acerto:** trades com resultado acima de zero. **Expectativa:** média por trade, já com custos.
+- **Drawdown máximo:** maior queda do saldo da banca (R$) a partir de um pico anterior.
+- **Gate da Fase 2:** ≥ 50 operações, expectativa > 0 e drawdown ≤ 30% (`dashboard.paper_gate_*`).
+- **CSV:** todas as operações do modo escolhido, com horários em UTC e ponto como separador decimal. Textos que começam com `=`, `+`, `-` ou `@` ganham um apóstrofo na frente, para a planilha não executá-los como fórmula.
+
+## Problemas comuns
+
+| Sintoma | Causa provável |
+| --- | --- |
+| Container `dashboard` reiniciando | `docker compose logs dashboard`: `missing_secret` (rode o script de senha) ou `invalid_password_hash` (arquivo corrompido: rode o script de novo) |
+| "Token CSRF inválido" | Página aberta há muito tempo ou painel reiniciado: recarregue |
+| "Muitas tentativas" | Espere o horário indicado ou reinicie o container |
+| Porta 8090 ocupada | Troque o lado do host em `ports` no `docker-compose.yml` (o lado do container continua 8080) |
+
+## Limitação conhecida
+
+A rede `frontend`, que publica a porta, desliga o masquerade para impedir que o container saia para a internet. Isso funciona num Docker Linux, mas o **Docker Desktop (Mac/Windows) ignora a opção**. O painel não faz chamadas externas, então isso não abre nenhuma porta de entrada. Ao migrar para a VPS, confirme que o bloqueio está ativo:
+
+```bash
+docker compose exec dashboard python -c "import socket; socket.create_connection(('1.1.1.1', 443), 5)"
+# esperado na VPS: erro de conexão
+```

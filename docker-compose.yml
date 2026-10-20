@@ -117,11 +117,47 @@ services:
       retries: 3
       start_period: 30s
 
+  # Painel (RF6; ADR 0008): só leitura, protegido por senha. Publicado SÓ em
+  # 127.0.0.1 no host; acesso remoto por túnel SSH (docs/runbooks/painel.md).
+  # No host: 8090 (a 8080 costuma estar ocupada por outros projetos). No
+  # container: 8080, que tem de bater com `dashboard.port` no config.yaml.
+  dashboard:
+    <<: [*hardening, *app]
+    command: ["botsolana.dashboard"]
+    environment:
+      <<: *app-env
+      BOTSOLANA_DB_USER: botsolana_dashboard
+      BOTSOLANA_DB_PASSWORD_SECRET: db_dashboard_password
+    secrets:
+      - db_dashboard_password
+      - dashboard_password_hash
+    networks:
+      - backend
+      - frontend
+    ports:
+      - "127.0.0.1:8090:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-m", "botsolana.dashboard.health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
 networks:
   backend:
     internal: true
   # Saída para a internet, só para os serviços que falam com provedores externos.
   egress: {}
+  # Só para publicar a porta do painel (rede interna não publica portas). Sem
+  # masquerade, o container não sai para a internet num Docker Linux (VPS); a
+  # conexão de entrada funciona. O Docker Desktop (Mac) ignora esta opção: lá a
+  # saída continua possível. O painel não faz nenhuma chamada externa.
+  frontend:
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"
 
 volumes:
   pgdata:
@@ -137,3 +173,5 @@ secrets:
     file: ./secrets/db_dashboard_password
   helius_api_key:
     file: ./secrets/helius_api_key
+  dashboard_password_hash:
+    file: ./secrets/dashboard_password_hash

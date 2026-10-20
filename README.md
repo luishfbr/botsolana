@@ -41,9 +41,10 @@ git checkout fase-0-fundacao
 uv sync                                   # ambiente de desenvolvimento
 uv run python scripts/install_git_hooks.py  # pre-commit + bloqueio de push na main (ADR 0007)
 uv run python scripts/generate_secrets.py # senhas do banco em secrets/ (não versionadas)
+uv run python scripts/set_dashboard_password.py  # senha do painel (só o hash é gravado)
 
-docker compose up -d --build             # banco, migrações e coletor
-docker compose ps                         # db e collector devem ficar "healthy"
+docker compose up -d --build             # banco, migrações, coletor e painel
+docker compose ps                         # db, collector e dashboard devem ficar "healthy"
 docker compose logs -f collector          # eventos do coletor, em JSON
 ```
 
@@ -58,6 +59,10 @@ docker compose exec db psql -U postgres -d botsolana -c \
 ```
 
 O `psql` pede a senha de administrador, que está em `secrets/db_admin_password`.
+
+### Painel
+
+Abra <http://127.0.0.1:8090> e entre com a senha do painel. São três abas: Operação (saúde do coletor e o gate da Fase 0), Carteira de teste e P&L. O painel só escuta em `127.0.0.1`. Acesso de outra máquina, só por túnel SSH. Detalhes em [docs/runbooks/painel.md](docs/runbooks/painel.md).
 
 ### Verificações locais
 
