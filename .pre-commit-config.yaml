@@ -13,8 +13,11 @@ repos:
       - id: check-yaml
       - id: check-toml
       - id: detect-private-key
+      # Arquivos de terceiros ficam byte a byte iguais à origem (hash conferido em teste).
       - id: end-of-file-fixer
+        exclude: ^src/botsolana/dashboard/static/vendor/
       - id: trailing-whitespace
+        exclude: ^src/botsolana/dashboard/static/vendor/
       - id: no-commit-to-branch
         args: ["--branch", "main"]
 
