@@ -75,7 +75,7 @@ collector:
   # sempre, inclusive fora da janela. Nunca coloque aqui uma chave privada.
   # Custo: 1 crédito por consulta + 1 por transação nova (~300 créditos/dia).
   test_wallet:
-    address: null                     # Endereço público; null desliga a importação
+    address: "9Tt3mhrN8fDEoXCFW3umCu7tEQkd2oKXg9yGMhQczFLW"  # Endereço público; null desliga a importação
     poll_seconds: 300
     signatures_page_size: 100         # Assinaturas por consulta (getSignaturesForAddress)
     max_pages_per_poll: 5             # Teto por ciclo; o histórico mais antigo que isso é ignorado

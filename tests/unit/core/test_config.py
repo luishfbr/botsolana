@@ -187,8 +187,10 @@ def test_helius_url_must_use_https(tmp_path: Path, raw: dict[str, Any]) -> None:
         load_config(_write(tmp_path, data))
 
 
-def test_test_wallet_is_disabled_by_default() -> None:
-    assert load_config(REPO_CONFIG).collector.test_wallet.address is None
+def test_test_wallet_can_be_disabled(tmp_path: Path, raw: dict[str, Any]) -> None:
+    data = copy.deepcopy(raw)
+    data["collector"]["test_wallet"]["address"] = None
+    assert load_config(_write(tmp_path, data)).collector.test_wallet.address is None
 
 
 def test_test_wallet_accepts_only_a_public_address(tmp_path: Path, raw: dict[str, Any]) -> None:

@@ -60,7 +60,7 @@ async def test_pnl_gate_and_drawdown() -> None:
 
 
 async def test_wallet_without_address_does_not_query() -> None:
-    view = await views.wallet(FakeReader(), app_config())
+    view = await views.wallet(FakeReader(), app_config(address=None))
     assert view.address is None
     assert view.rows == []
 
