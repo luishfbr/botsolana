@@ -18,6 +18,7 @@ from botsolana.dashboard.app import (
     create_app,
 )
 from botsolana.dashboard.auth import LoginLimiter, PasswordVerifier, SessionStore
+from tests.unit.dashboard.fakes import FakeReader, app_config
 from tests.unit.dashboard.test_auth import CONFIG
 
 PASSWORD = "senha-forte-de-teste-123"  # noqa: S105 - só para o teste
@@ -31,13 +32,19 @@ def clock() -> FrozenClock:
 
 
 @pytest.fixture
-async def client(clock: FrozenClock) -> AsyncIterator[httpx.AsyncClient]:
+def reader() -> FakeReader:
+    return FakeReader()
+
+
+@pytest.fixture
+async def client(clock: FrozenClock, reader: FakeReader) -> AsyncIterator[httpx.AsyncClient]:
     deps = DashboardDeps(
-        config=CONFIG,
+        config=app_config(),
         clock=clock,
         sessions=SessionStore(CONFIG, clock),
         limiter=LoginLimiter(CONFIG, clock),
         verifier=PasswordVerifier(SecretStr(FAST.hash(PASSWORD)), FAST),
+        reader=reader,
     )
     transport = httpx.ASGITransport(app=create_app(deps))
     # https: o cliente só devolve cookies `Secure` numa origem segura, como o navegador.
@@ -66,7 +73,19 @@ async def test_healthz_is_public_and_has_security_headers(client: httpx.AsyncCli
     assert "server" not in response.headers
 
 
-@pytest.mark.parametrize("path", ["/", "/docs", "/openapi.json"])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/",
+        "/operations",
+        "/operations/live",
+        "/wallet",
+        "/pnl",
+        "/pnl/trades.csv",
+        "/docs",
+        "/openapi.json",
+    ],
+)
 async def test_pages_require_login_and_api_docs_do_not_exist(
     client: httpx.AsyncClient, path: str
 ) -> None:
@@ -77,7 +96,7 @@ async def test_pages_require_login_and_api_docs_do_not_exist(
 
 
 async def test_htmx_request_without_session_gets_hx_redirect(client: httpx.AsyncClient) -> None:
-    response = await client.get("/", headers={"HX-Request": "true"})
+    response = await client.get("/operations/live", headers={"HX-Request": "true"})
     assert response.status_code == 401
     assert response.headers["HX-Redirect"] == "/login"
 
@@ -91,7 +110,7 @@ async def test_login_sets_hardened_session_cookie(client: httpx.AsyncClient) -> 
     assert "HttpOnly" in cookie
     assert "Secure" in cookie
     assert "SameSite=strict" in cookie
-    home = await client.get("/")
+    home = await client.get("/operations")
     assert home.status_code == 200
     assert "Sair" in home.text
 
@@ -140,7 +159,7 @@ async def test_each_login_gets_a_new_session_id(client: httpx.AsyncClient) -> No
     second = client.cookies[SESSION_COOKIE]
     assert first != second
     client.cookies.clear()
-    old = await client.get("/", headers={"Cookie": f"{SESSION_COOKIE}={first}"})
+    old = await client.get("/operations", headers={"Cookie": f"{SESSION_COOKIE}={first}"})
     assert old.status_code == 303  # a sessão antiga foi encerrada
 
 
@@ -148,23 +167,23 @@ async def test_logout_requires_csrf(client: httpx.AsyncClient) -> None:
     await _login(client)
     assert (await client.post("/logout")).status_code == 403
     assert (await client.post("/logout", data={"csrf_token": "falso"})).status_code == 403
-    assert (await client.get("/")).status_code == 200
+    assert (await client.get("/operations")).status_code == 200
 
 
 async def test_logout_ends_the_session(client: httpx.AsyncClient) -> None:
     await _login(client)
     session_id = client.cookies[SESSION_COOKIE]
-    token = _hidden_csrf((await client.get("/")).text)
+    token = _hidden_csrf((await client.get("/operations")).text)
     response = await client.post("/logout", headers={"X-CSRF-Token": token})
     assert response.status_code == 303
     client.cookies.set(SESSION_COOKIE, session_id)  # reusar o id não funciona
-    assert (await client.get("/")).status_code == 303
+    assert (await client.get("/operations")).status_code == 303
 
 
 async def test_idle_session_expires(client: httpx.AsyncClient, clock: FrozenClock) -> None:
     await _login(client)
     clock.advance(timedelta(minutes=CONFIG.session_idle_minutes + 1))
-    assert (await client.get("/")).status_code == 303
+    assert (await client.get("/operations")).status_code == 303
 
 
 async def test_vendored_scripts_are_served(client: httpx.AsyncClient) -> None:

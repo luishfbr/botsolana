@@ -379,11 +379,14 @@ class DashboardConfig(_Frozen):
     heartbeat_stale_seconds: int = Field(ge=30)
     refresh_seconds: int = Field(ge=5, le=600)
     gate_continuous_hours: int = Field(ge=1)
+    paper_gate_min_trades: int = Field(ge=1)
+    paper_gate_max_drawdown_pct: StrictDecimal
 
     @model_validator(mode="after")
     def _session_limits(self) -> Self:
         if self.session_idle_minutes > self.session_max_hours * 60:
             raise ValueError("session_idle_minutes não pode passar de session_max_hours")
+        _percent(self.paper_gate_max_drawdown_pct, "paper_gate_max_drawdown_pct")
         return self
 
 

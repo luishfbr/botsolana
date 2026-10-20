@@ -18,15 +18,17 @@ from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, Form, Request, Response
+from fastapi import Depends, FastAPI, Form, Query, Request, Response
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from botsolana import __version__
 from botsolana.core.clock import Clock, to_local
-from botsolana.core.config import DashboardConfig
+from botsolana.core.config import AppConfig
+from botsolana.core.enums import TradeMode
 from botsolana.core.logging import get_logger
+from botsolana.dashboard import formatting, views
 from botsolana.dashboard.auth import (
     LoginLimiter,
     PasswordVerifier,
@@ -35,6 +37,7 @@ from botsolana.dashboard.auth import (
     new_token,
     tokens_match,
 )
+from botsolana.dashboard.queries import DashboardReader
 
 log = get_logger(__name__)
 
@@ -70,11 +73,12 @@ class CsrfError(Exception):
 
 @dataclass(frozen=True, slots=True)
 class DashboardDeps:
-    config: DashboardConfig
+    config: AppConfig
     clock: Clock
     sessions: SessionStore
     limiter: LoginLimiter
     verifier: PasswordVerifier
+    reader: DashboardReader
 
 
 def _format_local(moment: datetime | None) -> str:
@@ -99,6 +103,14 @@ def create_app(deps: DashboardDeps) -> FastAPI:
     )
     templates = Jinja2Templates(directory=HERE / "templates")
     templates.env.filters["local_time"] = _format_local
+    templates.env.filters["brl"] = formatting.brl
+    templates.env.filters["sol"] = formatting.sol
+    templates.env.filters["number"] = formatting.number
+    templates.env.filters["pct"] = formatting.pct
+    templates.env.filters["duration"] = formatting.duration
+    templates.env.globals["EXIT_REASONS"] = formatting.EXIT_REASONS
+    templates.env.globals["COST_KINDS"] = formatting.COST_KINDS
+    templates.env.globals["TRADE_STATUS"] = formatting.TRADE_STATUS
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 
     @app.middleware("http")
@@ -145,7 +157,12 @@ def create_app(deps: DashboardDeps) -> FastAPI:
         return templates.TemplateResponse(
             request,
             name,
-            {"session": session, "config": deps.config, "version": __version__, **context},
+            {
+                "session": session,
+                "dashboard": deps.config.dashboard,
+                "version": __version__,
+                **context,
+            },
         )
 
     # ------------------------------------------------------------------ rotas públicas
@@ -205,10 +222,53 @@ def create_app(deps: DashboardDeps) -> FastAPI:
         response.delete_cookie(SESSION_COOKIE, path="/")
         return response
 
-    @app.get("/", response_class=HTMLResponse)
-    async def home(
+    @app.get("/")
+    async def home(_session: Annotated[Session, Depends(current_session)]) -> Response:
+        return RedirectResponse("/operations", status_code=303)
+
+    @app.get("/operations", response_class=HTMLResponse)
+    async def operations(
         request: Request, session: Annotated[Session, Depends(current_session)]
     ) -> Response:
-        return page(request, "home.html", session)
+        view = await views.operations(deps.reader, deps.config, deps.clock.now())
+        return page(request, "operations.html", session, view=view)
+
+    @app.get("/operations/live", response_class=HTMLResponse)
+    async def operations_live(
+        request: Request, session: Annotated[Session, Depends(current_session)]
+    ) -> Response:
+        """Trecho atualizado pelo HTMX a cada `refresh_seconds`."""
+        view = await views.operations(deps.reader, deps.config, deps.clock.now())
+        return page(request, "_operations_live.html", session, view=view)
+
+    @app.get("/wallet", response_class=HTMLResponse)
+    async def wallet(
+        request: Request, session: Annotated[Session, Depends(current_session)]
+    ) -> Response:
+        view = await views.wallet(deps.reader, deps.config)
+        return page(request, "wallet.html", session, view=view)
+
+    @app.get("/pnl", response_class=HTMLResponse)
+    async def pnl(
+        request: Request,
+        session: Annotated[Session, Depends(current_session)],
+        mode: Annotated[TradeMode, Query()] = TradeMode.PAPER,
+    ) -> Response:
+        view = await views.pnl(deps.reader, deps.config, mode)
+        return page(request, "pnl.html", session, view=view)
+
+    @app.get("/pnl/trades.csv")
+    async def pnl_csv(
+        _session: Annotated[Session, Depends(current_session)],
+        mode: Annotated[TradeMode, Query()] = TradeMode.PAPER,
+    ) -> Response:
+        stamp = deps.clock.now().strftime("%Y%m%dT%H%M%SZ")
+        return Response(
+            await views.pnl_csv(deps.reader, mode),
+            media_type="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="operacoes-{mode.value}-{stamp}.csv"'
+            },
+        )
 
     return app

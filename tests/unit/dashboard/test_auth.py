@@ -26,6 +26,8 @@ CONFIG = DashboardConfig(
     heartbeat_stale_seconds=90,
     refresh_seconds=30,
     gate_continuous_hours=72,
+    paper_gate_min_trades=50,
+    paper_gate_max_drawdown_pct="30",  # type: ignore[arg-type]
 )
 
 

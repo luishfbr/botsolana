@@ -1,6 +1,7 @@
 """Serviço do painel: `python -m botsolana.dashboard`.
 
-Variáveis de ambiente: BOTSOLANA_CONFIG (caminho do config.yaml) e
+Variáveis de ambiente: as de conexão ao banco (ver botsolana.db.session, papel
+botsolana_dashboard, só SELECT), BOTSOLANA_CONFIG (caminho do config.yaml) e
 BOTSOLANA_LOG_LEVEL (padrão INFO).
 Segredo obrigatório: `dashboard_password_hash` (ver secrets/README.md).
 
@@ -23,6 +24,8 @@ from botsolana.core.logging import configure_logging, get_logger
 from botsolana.core.secrets import SecretError, read_secret
 from botsolana.dashboard.app import DashboardDeps, create_app
 from botsolana.dashboard.auth import LoginLimiter, PasswordVerifier, SessionStore
+from botsolana.dashboard.queries import DatabaseReader
+from botsolana.db.session import DatabaseConfigError, create_engine
 
 # Nome do arquivo de segredo, não a senha.
 PASSWORD_HASH_SECRET = "dashboard_password_hash"  # noqa: S105  # nosec B105
@@ -37,7 +40,8 @@ def main() -> int:
     try:
         config = load_config(Path(os.environ.get("BOTSOLANA_CONFIG", "config/config.yaml")))
         verifier = PasswordVerifier(read_secret(PASSWORD_HASH_SECRET))
-    except ConfigError as exc:
+        engine = create_engine(application_name="botsolana-dashboard")
+    except (ConfigError, DatabaseConfigError) as exc:
         log.error("invalid_config", error=str(exc))
         return 2
     except SecretError as exc:
@@ -50,11 +54,12 @@ def main() -> int:
     dashboard = config.dashboard
     app = create_app(
         DashboardDeps(
-            config=dashboard,
+            config=config,
             clock=clock,
             sessions=SessionStore(dashboard, clock),
             limiter=LoginLimiter(dashboard, clock),
             verifier=verifier,
+            reader=DatabaseReader(engine),
         )
     )
     log.info("dashboard_started", port=dashboard.port)
