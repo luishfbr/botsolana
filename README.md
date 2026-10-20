@@ -10,7 +10,7 @@ O objetivo é aprender e medir com honestidade se a estratégia tem expectativa 
 
 | Fase | Conteúdo | Status |
 | --- | --- | --- |
-| 0 — Fundação | Estrutura, Docker, banco, coletor (RF1), painel básico (RF6) | 🚧 em andamento — detecção e snapshots de mercado prontos; holders (Helius) a seguir |
+| 0 — Fundação | Estrutura, Docker, banco, coletor (RF1), painel básico (RF6) | 🚧 em andamento — coletor completo (detecção, mercado, holders via Helius, janelas); painel a seguir |
 | 1 — Screener e alertas | RF2, RF5 | ⏳ |
 | 2 — Paper trading | RF3 | ⏳ |
 | 3 — Operação real | RF4 (15 dias) | ⏳ |
@@ -21,6 +21,7 @@ O objetivo é aprender e medir com honestidade se a estratégia tem expectativa 
 - [Padrão de trabalho, Git e código](CLAUDE.md)
 - [Política de segurança](SECURITY.md)
 - [Decisões de arquitetura (ADRs)](docs/adr/)
+- [Runbook: janelas de coleta e créditos da Helius](docs/runbooks/janelas-de-coleta.md)
 
 ## Como rodar
 

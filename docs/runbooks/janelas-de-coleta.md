@@ -1,0 +1,76 @@
+# Runbook — Janelas de coleta e orçamento da Helius
+
+Decisão: [ADR 0006](../adr/0006-coleta-em-janelas.md). Requisito: RF1.6.
+
+## O que acontece em cada momento
+
+| Momento | Detecção (PumpPortal) | Mercado (DexScreener) | On-chain (Helius) |
+| --- | --- | --- | --- |
+| Antes da janela | pausada (`planned_pause`) | tokens já detectados | pausado (`planned_pause`) |
+| Janela, até 48h antes do fim | **ligada** | todos os tokens | tokens com até 48h de vida |
+| Últimas 48h da janela | pausada (`planned_pause`) | todos os tokens | tokens com até 48h de vida |
+| Depois da janela | pausada (`planned_pause`) | até a morte de cada token | pausado (`planned_pause`) |
+
+O paper trading (Fase 2) não abre posições nas últimas 6h da janela.
+
+## Definir a janela do mês
+
+1. Edite `collector.windows` em `config/config.yaml` (horários em UTC, com `Z`):
+
+   ```yaml
+   windows:
+     - start: "2026-12-01T00:00:00Z"
+       end: "2026-12-08T00:00:00Z"
+   ```
+
+2. Regras validadas na inicialização: as janelas ficam em ordem, sem sobreposição, e cada uma dura mais que as 48h de corte da detecção.
+3. Faça commit pelo fluxo normal (PR) e reinicie o coletor: `docker compose up -d collector`.
+
+O PC precisa ficar ligado durante toda a janela. Fora dela, se o PC estiver ligado, o coletor continua só com os snapshots de mercado. Se estiver desligado, nada se perde além desses snapshots, e as lacunas ficam registradas.
+
+## Orçamento de créditos
+
+- Orçamento diário = créditos do mês (1M) menos a reserva (10%), divididos pelos dias de janela do mês.
+- Tokens com menos de 2h usam o orçamento inteiro. Os mais velhos só gastam até o ritmo do dia, para que a manhã não consuma o que os tokens novos vão precisar à tarde.
+- Quando o orçamento do dia acaba, aparece no log `helius_daily_budget_exhausted`. Tokens pulados por ritmo aparecem como `onchain_throttled`.
+- A Helius renova os créditos no ciclo de cobrança, não no dia 1. Uma janela que atravesse a renovação pode gastar menos do que o disponível. Isso não é um problema.
+
+### Custo real por token (revisão da estimativa do ADR 0006)
+
+O ADR 0006 estimou ~85 mil créditos/dia, contando 1 crédito por checagem. A implementação gasta:
+
+| Item | Créditos |
+| --- | --- |
+| Maiores contas (cada checagem) | 1 |
+| Supply e autoridades (no máximo 1x/hora, com cache) | 1 |
+| Donos das contas (só contas novas, com cache) | 1 por lote |
+| Contagem de holders (0h, 1h, 6h, 24h, 48h) | 10 por página de 1.000 contas |
+
+Por token: ~120 checagens nas 2h + 46 até 48h + ~50 de mint e donos + 5 contagens × 10 a 50 ≈ **270 a 470 créditos**. Com ~500 tokens/dia, isso dá **~135 a 235 mil créditos/dia**: entre 4 e 7 dias de janela por mês no plano gratuito, não ~11.
+
+Antes de fixar a duração da janela, meça o consumo real nos primeiros dias com a consulta abaixo e com o painel da Helius.
+
+## Consultas úteis
+
+```sql
+-- Checagens on-chain e contagens de holders por dia (base da estimativa de créditos)
+SELECT date_trunc('day', ts) AS dia,
+       count(*) FILTER (WHERE top_holders IS NOT NULL) AS checagens,
+       count(*) FILTER (WHERE holders IS NOT NULL)     AS contagens,
+       count(DISTINCT mint) FILTER (WHERE top_holders IS NOT NULL) AS tokens
+FROM botsolana.token_snapshots
+GROUP BY 1 ORDER BY 1 DESC;
+
+-- Lacunas que contam como falha (pausas planejadas não contam)
+SELECT component, started_at, ended_at, reason
+FROM botsolana.collector_gaps
+WHERE reason <> 'planned_pause'
+ORDER BY started_at DESC;
+```
+
+Para o gate "≥ 90% dos dias de janela sem falha", considere só a parte de cada lacuna que cai dentro de uma janela. Uma parada inesperada que comece na janela e termine depois dela é registrada inteira com o motivo de falha.
+
+## Primeiro teste real (pendências)
+
+- **Exclusão do pool no top 10:** o coletor assume que o dono da conta do pool é o próprio endereço do pool informado pelo DexScreener, como acontece no PumpSwap. Confira num token real se a maior conta foi marcada como `"pool do token"` em `top_holders`. Se não foi, adicione o dono certo em `collector.onchain.excluded_owners`.
+- **Autoridades dos pools Raydium:** os endereços em `excluded_owners` precisam ser conferidos num explorer antes da Fase 1.
