@@ -37,7 +37,7 @@ O projeto é um sistema em Python que coleta dados de meme coins na Solana, filt
 | Expectativa por trade, após todos os custos | > 0 |
 | Drawdown máximo da banca simulada | ≤ 30% |
 | Divergência entre preço simulado e cotação real | registrada em 100% dos trades |
-| Dias sem falha do coletor | ≥ 90% do período |
+| Dias sem falha do coletor | ≥ 90% dos dias de janela de coleta (ADR 0006) |
 
 Se qualquer meta não for atingida, o paper trading continua ou a estratégia é revista. O calendário não aprova a fase seguinte; os números aprovam.
 
@@ -49,12 +49,12 @@ São quatro fases em sequência, cada uma com um gate que precisa ser cumprido a
    - Gate: coletor rodando 72h seguidas com lacunas registradas e painel lendo transações de uma carteira de teste.
 2. **Fase 1 — Screener e alertas (semana 2).** RF2 e RF5 sobre os dados coletados.
    - Gate: screener avaliou ≥ 200 tokens e o autor revisou manualmente uma amostra de aprovados e reprovados.
-3. **Fase 2 — Paper trading (semanas 3 a 6).** RF3 com banca fictícia de R$ 200 e as regras completas.
+3. **Fase 2 — Paper trading (≥ 20 dias de janela de coleta; ver ADR 0006).** RF3 com banca fictícia de R$ 200 e as regras completas.
    - Gate: critério de sucesso da seção Visão geral (≥ 50 operações, expectativa > 0 após custos, drawdown ≤ 30%).
 4. **Fase 3 — Operação real (15 dias).** RF4 com R$ 200 reais, na VPS, em carteira exclusiva.
    - Encerramento: relatório comparando simulado × real e decisão de continuar, ajustar ou parar.
 
-Se o gate da Fase 2 não for atingido em 4 semanas, a estratégia é revisada e o paper trading recomeça; a Fase 3 não começa por prazo vencido.
+Se o gate da Fase 2 não for atingido em 20 dias de janela de coleta, a estratégia é revisada e o paper trading recomeça; a Fase 3 não começa por prazo vencido.
 
 ## Regras de negócio
 
@@ -103,7 +103,8 @@ O sistema tem seis módulos, construídos nesta ordem; cada um é útil sozinho 
 - RF1.2 Para cada token, gravar snapshots periódicos: preço, liquidez do pool, market cap, volume, número de holders e top holders.
 - RF1.3 Frequência de snapshot maior nas primeiras horas de vida do token e menor depois (1 min nas primeiras 2h, 15 min até 48h, 1h até 7 dias e 1 checagem por dia até a morte do token).
 - RF1.4 Manter o histórico de tokens que morreram (liquidez zerada); nada é apagado.
-- RF1.5 Registrar falhas e lacunas de coleta, com horário de início e fim.
+- RF1.5 Registrar falhas e lacunas de coleta, com horário de início e fim. Pausas planejadas fora da janela de coleta são registradas com o motivo `planned_pause` e não contam como falha.
+- RF1.6 Coletar em janelas: um bloco contínuo de dias por mês concentra a detecção de tokens novos e os dados on-chain (holders, top holders e autoridades). Fora da janela, só continuam os snapshots de mercado dos tokens já detectados. A detecção para 48h antes do fim da janela, e o paper trading não abre posições nas últimas 6h (ADR 0006).
 
 **RF2 — Screener (checklist automatizado)**
 
