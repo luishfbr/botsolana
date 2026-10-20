@@ -1,13 +1,15 @@
 """Serviço do coletor: `python -m botsolana.collector`.
 
 Tarefas concorrentes:
-- detector: grava cada token migrado (RF1.1);
-- snapshots: dados de mercado com frequência decrescente (RF1.2 a RF1.4);
+- detector: grava cada token migrado (RF1.1), só dentro da janela de coleta (RF1.6);
+- snapshots: dados de mercado com frequência decrescente (RF1.2 a RF1.4) e, dentro
+  da janela, dados on-chain da Helius (holders e autoridades);
 - batimento para o healthcheck do container.
 Cada componente registra as próprias lacunas (RF1.5).
 
 Variáveis de ambiente: as de conexão ao banco (ver botsolana.db.session) e
 BOTSOLANA_CONFIG (caminho do config.yaml), BOTSOLANA_LOG_LEVEL (padrão INFO).
+Segredo obrigatório: `helius_api_key` (ver secrets/README.md).
 """
 
 from __future__ import annotations
@@ -16,24 +18,29 @@ import asyncio
 import os
 import signal
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 
-from botsolana.collector.detector import MigrationDetector
+from botsolana.collector.detector import MigrationDetector, WindowedDetector
 from botsolana.collector.gaps import GapTracker
 from botsolana.collector.health import HEALTH_FILE, write_heartbeats
+from botsolana.collector.onchain import CreditBudget, OnchainEnricher, estimate_spent
 from botsolana.collector.repository import CollectorRepository
 from botsolana.collector.snapshots import SnapshotScheduler
 from botsolana.core.clock import SystemClock
 from botsolana.core.config import ConfigError, load_config
 from botsolana.core.logging import configure_logging, get_logger
+from botsolana.core.secrets import SecretError, read_secret
 from botsolana.db.session import create_engine
 from botsolana.providers.dexscreener import DexScreenerClient
 from botsolana.providers.exchange_rate import SolBrlRate
+from botsolana.providers.helius import HeliusClient
 from botsolana.providers.http import build_client
 from botsolana.providers.pumpportal import PumpPortalMigrationStream
 
 DETECTOR_COMPONENT = "detector"
 MARKET_COMPONENT = "market_data"
+ONCHAIN_COMPONENT = "onchain_data"
 SOURCE_NAME = "pumpportal"
 MARKET_SOURCE_NAME = "dexscreener"
 
@@ -43,13 +50,18 @@ log = get_logger("botsolana.collector")
 async def run() -> None:
     config = load_config(Path(os.environ.get("BOTSOLANA_CONFIG", "config/config.yaml")))
     providers = config.providers
+    collector = config.collector
+    helius_key = read_secret("helius_api_key")
     clock = SystemClock()
     engine = create_engine(application_name="botsolana-collector")
     market_http = build_client(providers.dexscreener.timeout_seconds)
     rates_http = build_client(providers.sol_brl.timeout_seconds)
+    helius_http = build_client(providers.helius.timeout_seconds)
     repository = CollectorRepository(engine)
     detector_gaps = GapTracker(repository, clock, DETECTOR_COMPONENT)
     market_gaps = GapTracker(repository, clock, MARKET_COMPONENT)
+    onchain_gaps = GapTracker(repository, clock, ONCHAIN_COMPONENT)
+    all_gaps = (detector_gaps, market_gaps, onchain_gaps)
 
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
@@ -57,19 +69,41 @@ async def run() -> None:
         loop.add_signal_handler(sig, stop.set)
 
     try:
-        for gaps in (detector_gaps, market_gaps):
+        for gaps in all_gaps:
             await gaps.reconcile_on_startup()
 
         stream = PumpPortalMigrationStream(providers.pumpportal, detector_gaps)
-        detector = MigrationDetector(stream, repository, clock, source_name=SOURCE_NAME)
+        detector = WindowedDetector(
+            MigrationDetector(stream, repository, clock, source_name=SOURCE_NAME),
+            detector_gaps,
+            clock,
+            collector.windows,
+            collector.window_rules,
+        )
+        now = clock.now()
+        day_start = datetime(now.year, now.month, now.day, tzinfo=UTC)
+        spent = estimate_spent(
+            *await repository.onchain_snapshots_since(day_start), providers.helius
+        )
+        onchain = OnchainEnricher(
+            source=HeliusClient(providers.helius, helius_key, helius_http),
+            budget=CreditBudget(providers.helius, collector.windows, spent_today=spent, now=now),
+            config=collector.onchain,
+            windows=collector.windows,
+            gaps=onchain_gaps,
+            tick_seconds=collector.snapshot_tick_seconds,
+            clock_now=clock.now,
+        )
+        log.info("helius_budget", spent_today_estimate=spent)
         snapshots = SnapshotScheduler(
             DexScreenerClient(providers.dexscreener, market_http),
             SolBrlRate(providers.sol_brl, rates_http),
             repository,
             market_gaps,
-            config.collector,
+            collector,
             clock_now=clock.now,
             source_name=MARKET_SOURCE_NAME,
+            onchain=onchain,
         )
         tasks = [
             asyncio.create_task(detector.run(), name="detector"),
@@ -85,12 +119,13 @@ async def run() -> None:
         for task in done:
             if task.get_name() != "stop" and (exc := task.exception()) is not None:
                 raise exc
-        for gaps in (detector_gaps, market_gaps):
+        for gaps in all_gaps:
             await gaps.on_shutdown()
         log.info("collector_stopped")
     finally:
         await market_http.aclose()
         await rates_http.aclose()
+        await helius_http.aclose()
         await engine.dispose()
 
 
@@ -100,6 +135,9 @@ def main() -> int:
         asyncio.run(run())
     except ConfigError as exc:
         log.error("invalid_config", error=str(exc))
+        return 2
+    except SecretError as exc:
+        log.error("missing_secret", error=str(exc))
         return 2
     except Exception:
         log.exception("collector_crashed")

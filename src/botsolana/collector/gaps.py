@@ -7,11 +7,14 @@ Regras:
   (queda do PC, falta de energia, crash). A lacuna é aberta com início na
   última atividade registrada no banco: é uma estimativa conservadora e o
   motivo diz isso explicitamente.
+- Fora da janela de coleta (ADR 0006), o componente fica com uma lacuna de
+  motivo exatamente `planned_pause`, que não conta como falha nos gates.
 """
 
 from __future__ import annotations
 
 from botsolana.collector.repository import CollectorRepository
+from botsolana.collector.windows import REASON_PLANNED_PAUSE
 from botsolana.core.clock import Clock
 from botsolana.core.logging import get_logger
 
@@ -52,6 +55,17 @@ class GapTracker:
     async def on_disconnected(self, reason: str) -> None:
         if await self._repo.open_gap(self.component, self._clock.now(), reason):
             log.warning("gap_opened", component=self.component, reason=reason)
+
+    async def on_planned_pause(self) -> None:
+        """Troca qualquer lacuna aberta por uma pausa planejada a partir de agora."""
+        current = await self._repo.open_gap_reason(self.component)
+        if current == REASON_PLANNED_PAUSE:
+            return
+        now = self._clock.now()
+        if current is not None:
+            await self._repo.close_gap(self.component, now)
+        await self._repo.open_gap(self.component, now, REASON_PLANNED_PAUSE)
+        log.info("gap_opened_planned_pause", component=self.component)
 
     async def on_shutdown(self) -> None:
         await self._repo.open_gap(self.component, self._clock.now(), REASON_SHUTDOWN)

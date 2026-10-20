@@ -8,16 +8,26 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Literal, Self
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 from botsolana.core import limits
+from botsolana.core.clock import ensure_utc
 from botsolana.core.money import StrictDecimal
+from botsolana.core.solana import SolanaAddress
 
 
 class ConfigError(ValueError):
@@ -160,19 +170,90 @@ class SnapshotTier(_Frozen):
     interval_seconds: int = Field(ge=10)
 
 
+def _check_increasing(tiers: tuple[SnapshotTier, ...], field: str) -> None:
+    ages = [t.until_age_hours for t in tiers]
+    if ages != sorted(ages) or len(set(ages)) != len(ages):
+        raise ValueError(f"{field} deve estar em ordem crescente de until_age_hours")
+
+
+class CollectionWindow(_Frozen):
+    """Bloco contínuo de coleta completa (ADR 0006). Horários em UTC."""
+
+    start: AwareDatetime
+    end: AwareDatetime
+
+    @field_validator("start", "end")
+    @classmethod
+    def _utc(cls, value: datetime) -> datetime:
+        return ensure_utc(value)
+
+
+class WindowRulesConfig(_Frozen):
+    stop_detection_before_end_hours: int = Field(ge=0)
+    stop_entries_before_end_hours: int = Field(ge=0)
+
+
+class OnchainConfig(_Frozen):
+    """Holders, top holders e autoridades via Helius, só dentro da janela (ADR 0006)."""
+
+    schedule: tuple[SnapshotTier, ...] = Field(min_length=1)
+    mint_refresh_seconds: int = Field(ge=60)
+    holder_count_at_hours: tuple[int, ...] = Field(min_length=1)
+    top_holders: int = Field(ge=10, le=20)
+    # Donos que não contam como holder no top 10 (RF2.4): queima, autoridades de pool, corretoras.
+    excluded_owners: dict[SolanaAddress, str]
+
+    @model_validator(mode="after")
+    def _ranges(self) -> Self:
+        _check_increasing(self.schedule, "onchain.schedule")
+        hours = list(self.holder_count_at_hours)
+        if hours != sorted(hours) or len(set(hours)) != len(hours) or hours[0] < 0:
+            raise ValueError("holder_count_at_hours deve ser crescente e sem negativos")
+        if hours[-1] > self.schedule[-1].until_age_hours:
+            raise ValueError("holder_count_at_hours não pode passar da última faixa do schedule")
+        return self
+
+    def interval_for_age_hours(self, age_hours: Decimal) -> int | None:
+        """Intervalo on-chain para a idade do token; `None` depois da última faixa."""
+        for tier in self.schedule:
+            if age_hours < tier.until_age_hours:
+                return tier.interval_seconds
+        return None
+
+
 class CollectorConfig(_Frozen):
     snapshot_schedule: tuple[SnapshotTier, ...] = Field(min_length=1)
     long_tail_interval_seconds: int = Field(ge=60)
     snapshot_tick_seconds: int = Field(ge=1, le=60)
     dead_liquidity_sol: StrictDecimal
+    windows: tuple[CollectionWindow, ...]
+    window_rules: WindowRulesConfig
+    onchain: OnchainConfig
 
     @model_validator(mode="after")
     def _schedule_increasing(self) -> Self:
-        ages = [t.until_age_hours for t in self.snapshot_schedule]
-        if ages != sorted(ages) or len(set(ages)) != len(ages):
-            raise ValueError("snapshot_schedule deve estar em ordem crescente de until_age_hours")
+        _check_increasing(self.snapshot_schedule, "snapshot_schedule")
         if self.dead_liquidity_sol < 0:
             raise ValueError("dead_liquidity_sol não pode ser negativo")
+        return self
+
+    @model_validator(mode="after")
+    def _windows_valid(self) -> Self:
+        # A detecção para cedo o bastante para todo token ter a fase on-chain completa.
+        tracking = timedelta(hours=self.onchain.schedule[-1].until_age_hours)
+        cutoff = timedelta(hours=self.window_rules.stop_detection_before_end_hours)
+        if cutoff < tracking:
+            raise ValueError("stop_detection_before_end_hours deve cobrir a última faixa on-chain")
+        previous_end: datetime | None = None
+        for window in self.windows:
+            if window.end - window.start <= cutoff:
+                raise ValueError(
+                    f"janela {window.start:%Y-%m-%d} curta demais: precisa durar mais que "
+                    "stop_detection_before_end_hours"
+                )
+            if previous_end is not None and window.start < previous_end:
+                raise ValueError("janelas devem estar em ordem e sem sobreposição")
+            previous_end = window.end
         return self
 
     def interval_for_age_hours(self, age_hours: Decimal) -> int:
@@ -231,10 +312,30 @@ class SolBrlConfig(_Frozen):
     _https = field_validator("binance_url", "coingecko_url")(_require_https)
 
 
+class HeliusConfig(_Frozen):
+    rpc_url: str
+    monthly_credits: int = Field(ge=1)
+    credit_reserve_pct: StrictDecimal
+    rpc_credits: int = Field(ge=0)
+    das_credits: int = Field(ge=0)
+    max_requests_per_minute: int = Field(ge=1, le=600)
+    holder_count_page_size: int = Field(ge=1, le=1000)
+    holder_count_max_pages: int = Field(ge=1)
+    timeout_seconds: int = Field(ge=1, le=60)
+
+    _https = field_validator("rpc_url")(_require_https)
+
+    @field_validator("credit_reserve_pct")
+    @classmethod
+    def _reserve(cls, value: Decimal) -> Decimal:
+        return _percent(value, "credit_reserve_pct", allow_zero=True)
+
+
 class ProvidersConfig(_Frozen):
     pumpportal: PumpPortalConfig
     dexscreener: DexScreenerConfig
     sol_brl: SolBrlConfig
+    helius: HeliusConfig
 
 
 class FiscalConfig(_Frozen):

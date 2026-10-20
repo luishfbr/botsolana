@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
@@ -19,6 +19,9 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from botsolana.core.clock import ensure_utc
 from botsolana.db.models import CollectorGap, Token, TokenSnapshot
 from botsolana.providers.base import MarketSnapshot, MigrationEvent
+
+if TYPE_CHECKING:
+    from botsolana.collector.onchain import OnchainData
 
 # Padrão do protocolo pump.fun; o enriquecimento on-chain confirma (ADR 0004).
 PUMPFUN_TOKEN_DECIMALS = 6
@@ -30,6 +33,9 @@ class TrackedToken:
     mint: str
     detected_at: datetime
     last_snapshot_at: datetime | None
+    last_onchain_at: datetime | None = None
+    holder_counts: int = 0  # snapshots com contagem de holders já gravados
+    pool_address: str | None = None
 
 
 class CollectorRepository:
@@ -88,11 +94,15 @@ class CollectorRepository:
             return result.scalar_one_or_none() is not None
 
     async def has_open_gap(self, component: str) -> bool:
-        statement = select(CollectorGap.id).where(
+        return await self.open_gap_reason(component) is not None
+
+    async def open_gap_reason(self, component: str) -> str | None:
+        """Motivo da lacuna aberta do componente; `None` se não houver."""
+        statement = select(CollectorGap.reason).where(
             CollectorGap.component == component, CollectorGap.ended_at.is_(None)
         )
         async with self._engine.connect() as conn:
-            return (await conn.execute(statement)).first() is not None
+            return (await conn.execute(statement)).scalar_one_or_none()
 
     async def last_activity(self) -> datetime | None:
         """Último sinal de que o coletor estava rodando (para estimar paradas inesperadas)."""
@@ -108,14 +118,24 @@ class CollectorRepository:
     # ---------------------------------------------------------------- snapshots (RF1.2)
 
     async def alive_tokens(self) -> list[TrackedToken]:
-        """Tokens ainda vivos, com o horário do último snapshot (usa o índice mint+ts)."""
-        last = (
-            select(func.max(TokenSnapshot.ts))
-            .where(TokenSnapshot.mint == Token.mint)
-            .correlate(Token)
-            .scalar_subquery()
-        )
-        statement = select(Token.mint, Token.detected_at, last).where(Token.dead_at.is_(None))
+        """Tokens ainda vivos, com o estado da coleta de cada um (usa o índice mint+ts)."""
+
+        def per_token(column: Any, *conditions: Any) -> Any:
+            return (
+                select(column)
+                .where(TokenSnapshot.mint == Token.mint, *conditions)
+                .correlate(Token)
+                .scalar_subquery()
+            )
+
+        statement = select(
+            Token.mint,
+            Token.detected_at,
+            per_token(func.max(TokenSnapshot.ts)),
+            per_token(func.max(TokenSnapshot.ts), TokenSnapshot.top_holders.is_not(None)),
+            per_token(func.count(), TokenSnapshot.holders.is_not(None)),
+            Token.pool_address,
+        ).where(Token.dead_at.is_(None))
         async with self._engine.connect() as conn:
             rows = (await conn.execute(statement)).all()
         return [
@@ -123,9 +143,22 @@ class CollectorRepository:
                 mint=row[0],
                 detected_at=ensure_utc(row[1]),
                 last_snapshot_at=None if row[2] is None else ensure_utc(row[2]),
+                last_onchain_at=None if row[3] is None else ensure_utc(row[3]),
+                holder_counts=row[4],
+                pool_address=row[5],
             )
             for row in rows
         ]
+
+    async def onchain_snapshots_since(self, since: datetime) -> tuple[int, int]:
+        """Snapshots com top holders e com contagem de holders desde `since`."""
+        statement = select(
+            func.count().filter(TokenSnapshot.top_holders.is_not(None)),
+            func.count().filter(TokenSnapshot.holders.is_not(None)),
+        ).where(TokenSnapshot.ts >= ensure_utc(since))
+        async with self._engine.connect() as conn:
+            row = (await conn.execute(statement)).one()
+        return int(row[0]), int(row[1])
 
     async def save_market_snapshots(
         self,
@@ -136,6 +169,7 @@ class CollectorRepository:
         sol_brl_rate: Decimal | None,
         source: str,
         dead_liquidity_sol: Decimal,
+        onchain: dict[str, OnchainData] | None = None,
     ) -> list[str]:
         """Grava um snapshot por token pedido e devolve os que morreram (RF1.4).
 
@@ -145,8 +179,10 @@ class CollectorRepository:
         ts = ensure_utc(ts)
         rows: list[dict[str, Any]] = []
         died: list[str] = []
+        onchain = onchain or {}
         for mint in mints:
             snap = data.get(mint)
+            chain = onchain.get(mint)
             rows.append(
                 {
                     "mint": mint,
@@ -157,8 +193,11 @@ class CollectorRepository:
                     "volume_5m_sol": snap.volume_5m_sol if snap else None,
                     "volume_1h_sol": snap.volume_1h_sol if snap else None,
                     "volume_24h_sol": snap.volume_24h_sol if snap else None,
+                    "holders": chain.holders if chain else None,
+                    "top10_pct_adjusted": chain.top10_pct_adjusted if chain else None,
+                    "top_holders": chain.top_holders if chain else None,
                     "sol_brl_rate": sol_brl_rate,
-                    "source": source,
+                    "source": f"{source}+helius" if chain else source,
                 }
             )
             if snap and snap.liquidity_sol is not None and snap.liquidity_sol <= dead_liquidity_sol:
@@ -180,6 +219,21 @@ class CollectorRepository:
                         name=func.coalesce(Token.name, snap.name),
                         symbol=func.coalesce(Token.symbol, snap.symbol),
                         pool_address=func.coalesce(Token.pool_address, snap.pair_address),
+                    )
+                )
+            for chain in onchain.values():
+                info = chain.mint_info
+                if info is None:
+                    continue
+                # Autoridades e casas decimais confirmadas on-chain (NULL = revogada).
+                await conn.execute(
+                    update(Token)
+                    .where(Token.mint == info.mint)
+                    .values(
+                        decimals=info.decimals,
+                        mint_authority=info.mint_authority,
+                        freeze_authority=info.freeze_authority,
+                        authorities_checked_at=ts,
                     )
                 )
             if died:

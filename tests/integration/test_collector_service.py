@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncGenerator, AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator, Sequence
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 from alembic.config import Config
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
@@ -14,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 import botsolana.collector.__main__ as service
 from botsolana.collector.gaps import REASON_SHUTDOWN
+from botsolana.core.secrets import SECRETS_DIR_ENV
 from botsolana.db.session import DATABASE_URL_ENV
 from botsolana.providers.base import ConnectionListener, MigrationEvent
 
@@ -37,6 +40,38 @@ class FakeRates:
         from decimal import Decimal
 
         return Decimal(850)
+
+
+class FakeHelius:
+    def __init__(self, *_args: Any) -> None:
+        self.credits_spent = 0
+
+    async def mint_info(self, mint: str) -> None:
+        return None
+
+    async def largest_accounts(self, mint: str) -> list[Any]:
+        return []
+
+    async def owners(self, accounts: Sequence[str]) -> dict[str, str]:
+        return {}
+
+    async def holder_count(self, mint: str) -> None:
+        return None
+
+
+def _config_with_open_window(tmp_path: Path) -> Path:
+    """Config do repositório com uma janela de coleta cobrindo o momento atual."""
+    raw = yaml.safe_load((ROOT / "config" / "config.yaml").read_text(encoding="utf-8"))
+    now = datetime.now(UTC)
+    raw["collector"]["windows"] = [
+        {
+            "start": (now - timedelta(days=1)).isoformat(),
+            "end": (now + timedelta(days=9)).isoformat(),
+        }
+    ]
+    path = tmp_path / "config.yaml"
+    path.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    return path
 
 
 class FakeStream:
@@ -71,7 +106,12 @@ async def test_service_detects_token_and_records_shutdown_gap(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv(DATABASE_URL_ENV, database_url)
-    monkeypatch.setenv("BOTSOLANA_CONFIG", str(ROOT / "config" / "config.yaml"))
+    monkeypatch.setenv("BOTSOLANA_CONFIG", str(_config_with_open_window(tmp_path)))
+    secrets = tmp_path / "secrets"
+    secrets.mkdir()
+    (secrets / "helius_api_key").write_text("fake-key", encoding="utf-8")
+    monkeypatch.setenv(SECRETS_DIR_ENV, str(secrets))
+    monkeypatch.setattr(service, "HeliusClient", FakeHelius)
     monkeypatch.setattr(service, "PumpPortalMigrationStream", FakeStream)
     monkeypatch.setattr(service, "DexScreenerClient", FakeMarket)
     monkeypatch.setattr(service, "SolBrlRate", FakeRates)
@@ -105,6 +145,6 @@ async def test_service_detects_token_and_records_shutdown_gap(
     assert (gaps[-1][0], gaps[-1][1], gaps[-1][2]) == ("detector", None, REASON_SHUTDOWN)
     # Uma lacuna aberta por componente após o desligamento. A do mercado pode ser a
     # de inicialização se o primeiro ciclo não chegou a rodar antes do encerramento.
-    assert [g[0] for g in open_gaps] == ["detector", "market_data"]
+    assert [g[0] for g in open_gaps] == ["detector", "market_data", "onchain_data"]
     assert open_gaps[0][1] == REASON_SHUTDOWN
     assert (tmp_path / "health").exists()

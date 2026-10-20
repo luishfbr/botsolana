@@ -70,3 +70,38 @@ class ExchangeRateSource(Protocol):
     """Cotação de 1 SOL em BRL."""
 
     async def sol_brl(self) -> Decimal: ...
+
+
+class MintInfo(BaseModel):
+    """Estado on-chain do mint. Autoridade `None` = revogada."""
+
+    model_config = ConfigDict(frozen=True)
+
+    mint: SolanaAddress
+    decimals: int = Field(ge=0, le=255)
+    supply: int = Field(ge=0, description="Em unidades brutas (sem casas decimais)")
+    mint_authority: SolanaAddress | None
+    freeze_authority: SolanaAddress | None
+
+
+class TokenAccountBalance(BaseModel):
+    """Saldo bruto de uma conta de token (não do dono)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    address: SolanaAddress
+    amount: int = Field(ge=0)
+
+
+class OnchainSource(Protocol):
+    """Dados on-chain de tokens (holders e autoridades). Conta os créditos gastos."""
+
+    credits_spent: int
+
+    async def mint_info(self, mint: str) -> MintInfo | None: ...
+
+    async def largest_accounts(self, mint: str) -> list[TokenAccountBalance]: ...
+
+    async def owners(self, accounts: Sequence[str]) -> dict[str, str]: ...
+
+    async def holder_count(self, mint: str) -> int | None: ...

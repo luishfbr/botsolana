@@ -106,6 +106,42 @@ async def get_json(
     rng: Callable[[], float] = random.random,
 ) -> Any:
     """GET com retentativas; devolve o JSON (com Decimal) ou lança `ProviderError`."""
+    return await _request_json(
+        client, "GET", url, None, provider=provider, limiter=limiter, sleep=sleep, rng=rng
+    )
+
+
+async def post_json(
+    client: httpx.AsyncClient,
+    url: str,
+    body: Any,
+    *,
+    provider: str,
+    limiter: RateLimiter | None = None,
+    sleep: Sleep = asyncio.sleep,
+    rng: Callable[[], float] = random.random,
+) -> Any:
+    """POST de um corpo JSON, com as mesmas garantias de `get_json`.
+
+    A URL nunca aparece em logs nem em erros: alguns provedores (Helius) exigem a
+    chave de API na query string.
+    """
+    return await _request_json(
+        client, "POST", url, body, provider=provider, limiter=limiter, sleep=sleep, rng=rng
+    )
+
+
+async def _request_json(
+    client: httpx.AsyncClient,
+    method: str,
+    url: str,
+    body: Any,
+    *,
+    provider: str,
+    limiter: RateLimiter | None,
+    sleep: Sleep,
+    rng: Callable[[], float],
+) -> Any:
     if not url.startswith("https://"):
         raise ProviderError(f"{provider}: URL sem https recusada")
 
@@ -115,9 +151,10 @@ async def get_json(
             await limiter.acquire()
         delay: float | None = None
         try:
-            response = await client.get(url)
+            response = await client.request(method, url, json=body)
         except httpx.TransportError as exc:
-            last_error = f"{type(exc).__name__}: {exc}"
+            # Só o tipo do erro: a mensagem do httpx pode conter a URL (e a chave de API).
+            last_error = type(exc).__name__
         else:
             if response.status_code == 200:
                 return _decode(response)

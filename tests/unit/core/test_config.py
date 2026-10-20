@@ -127,3 +127,61 @@ def test_dexscreener_batch_is_capped_at_api_limit(tmp_path: Path, raw: dict[str,
     data["providers"]["dexscreener"]["batch_size"] = 31
     with pytest.raises(ConfigError, match="batch_size"):
         load_config(_write(tmp_path, data))
+
+
+def _windows(*pairs: tuple[str, str]) -> list[dict[str, str]]:
+    return [{"start": start, "end": end} for start, end in pairs]
+
+
+@pytest.mark.parametrize(
+    ("windows", "message"),
+    [
+        (_windows(("2026-11-01T00:00:00Z", "2026-11-03T00:00:00Z")), "curta demais"),
+        (
+            _windows(
+                ("2026-11-01T00:00:00Z", "2026-11-11T00:00:00Z"),
+                ("2026-11-10T00:00:00Z", "2026-11-20T00:00:00Z"),
+            ),
+            "sobreposição",
+        ),
+        (_windows(("2026-11-01T00:00:00", "2026-11-11T00:00:00")), "timezone"),
+    ],
+)
+def test_invalid_collection_windows(
+    tmp_path: Path, raw: dict[str, Any], windows: list[dict[str, str]], message: str
+) -> None:
+    with pytest.raises(ConfigError, match=message):
+        load_config(_write(tmp_path, _with(raw, "collector", windows=windows)))
+
+
+def test_windows_are_utc(tmp_path: Path, raw: dict[str, Any]) -> None:
+    windows = _windows(("2026-11-01T00:00:00-03:00", "2026-11-11T00:00:00-03:00"))
+    config = load_config(_write(tmp_path, _with(raw, "collector", windows=windows)))
+    assert config.collector.windows[0].start.isoformat() == "2026-11-01T03:00:00+00:00"
+
+
+def test_detection_cutoff_must_cover_onchain_tracking(tmp_path: Path, raw: dict[str, Any]) -> None:
+    rules = {"stop_detection_before_end_hours": 24, "stop_entries_before_end_hours": 6}
+    with pytest.raises(ConfigError, match="última faixa on-chain"):
+        load_config(_write(tmp_path, _with(raw, "collector", window_rules=rules)))
+
+
+def test_holder_count_points_within_onchain_schedule(tmp_path: Path, raw: dict[str, Any]) -> None:
+    data = copy.deepcopy(raw)
+    data["collector"]["onchain"]["holder_count_at_hours"] = [0, 72]
+    with pytest.raises(ConfigError, match="holder_count_at_hours"):
+        load_config(_write(tmp_path, data))
+
+
+def test_excluded_owners_must_be_valid_addresses(tmp_path: Path, raw: dict[str, Any]) -> None:
+    data = copy.deepcopy(raw)
+    data["collector"]["onchain"]["excluded_owners"] = {"not-an-address": "x"}
+    with pytest.raises(ConfigError, match="endereço Solana inválido"):
+        load_config(_write(tmp_path, data))
+
+
+def test_helius_url_must_use_https(tmp_path: Path, raw: dict[str, Any]) -> None:
+    data = copy.deepcopy(raw)
+    data["providers"]["helius"]["rpc_url"] = "http://mainnet.helius-rpc.com/"
+    with pytest.raises(ConfigError, match="https://"):
+        load_config(_write(tmp_path, data))

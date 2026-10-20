@@ -4,7 +4,12 @@ A cada ciclo (`snapshot_tick_seconds`):
 1. lista os tokens vivos e escolhe os "devidos", pela idade e pelo último snapshot;
 2. busca a cotação SOL/BRL (se falhar, grava sem cotação e registra no log);
 3. busca os dados de mercado em lotes e grava um snapshot por token;
-4. marca como mortos os tokens com liquidez zerada (nunca apaga nada).
+4. dentro da janela de coleta, junta os dados on-chain (holders e autoridades)
+   dos tokens que precisam deles (ADR 0006);
+5. marca como mortos os tokens com liquidez zerada (nunca apaga nada).
+
+Um token que precisa de checagem on-chain ganha também um snapshot de mercado,
+para que os dois fiquem na mesma linha.
 
 Falha do provedor de mercado abre uma lacuna do componente `market_data` (RF1.5),
 fechada no próximo lote bem-sucedido.
@@ -18,6 +23,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from botsolana.collector.gaps import GapTracker
+from botsolana.collector.onchain import OnchainData, OnchainEnricher
 from botsolana.collector.repository import CollectorRepository, TrackedToken
 from botsolana.core.config import CollectorConfig
 from botsolana.core.logging import get_logger
@@ -59,6 +65,7 @@ class SnapshotScheduler:
         *,
         clock_now: Callable[[], datetime],
         source_name: str,
+        onchain: OnchainEnricher | None = None,
         sleep: Sleep = asyncio.sleep,
     ) -> None:
         self._market = market
@@ -68,6 +75,7 @@ class SnapshotScheduler:
         self._config = config
         self._now = clock_now
         self._source = source_name
+        self._onchain = onchain
         self._sleep = sleep
 
     async def run(self) -> None:
@@ -78,7 +86,17 @@ class SnapshotScheduler:
     async def tick(self) -> int:
         """Executa um ciclo e devolve quantos snapshots foram gravados."""
         now = self._now()
-        due = [t.mint for t in await self._repo.alive_tokens() if is_due(t, now, self._config)]
+        alive = await self._repo.alive_tokens()
+        onchain = self._onchain
+        due_tokens = [
+            t
+            for t in alive
+            if is_due(t, now, self._config) or (onchain is not None and onchain.wants(t, now))
+        ]
+        if onchain is not None and not due_tokens:
+            await onchain.collect([], {})  # mantém a lacuna planejada em dia fora da janela
+        due = [t.mint for t in due_tokens]
+        by_mint = {t.mint: t for t in due_tokens}
         if not due:
             # Nada a coletar: nenhuma informação está sendo perdida.
             await self._gaps.on_connected()
@@ -94,6 +112,10 @@ class SnapshotScheduler:
                 await self._gaps.on_disconnected(f"provedor de mercado: {exc}")
                 break  # provedor fora: tenta de novo no próximo ciclo
             await self._gaps.on_connected()
+            chain: dict[str, OnchainData] = {}
+            if onchain is not None:
+                pools = {mint: snap.pair_address for mint, snap in data.items()}
+                chain = await onchain.collect([by_mint[m] for m in chunk], pools)
             died = await self._repo.save_market_snapshots(
                 self._now(),
                 chunk,
@@ -101,6 +123,7 @@ class SnapshotScheduler:
                 sol_brl_rate=rate,
                 source=self._source,
                 dead_liquidity_sol=self._config.dead_liquidity_sol,
+                onchain=chain,
             )
             written += len(chunk)
             for mint in died:

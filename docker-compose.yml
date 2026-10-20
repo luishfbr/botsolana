@@ -91,8 +91,9 @@ services:
       db:
         condition: service_healthy
 
-  # Coletor (RF1): detecta migrações e registra lacunas. Precisa de internet
-  # (rede "egress") para falar com os provedores; usa o papel botsolana_collector.
+  # Coletor (RF1): detecta migrações, grava snapshots e dados on-chain (Helius) e
+  # registra lacunas. Precisa de internet (rede "egress") para falar com os
+  # provedores; usa o papel botsolana_collector.
   collector:
     <<: [*hardening, *app]
     command: ["botsolana.collector"]
@@ -102,6 +103,7 @@ services:
       BOTSOLANA_DB_PASSWORD_SECRET: db_collector_password
     secrets:
       - db_collector_password
+      - helius_api_key
     networks:
       - backend
       - egress
@@ -133,3 +135,5 @@ secrets:
     file: ./secrets/db_collector_password
   db_dashboard_password:
     file: ./secrets/db_dashboard_password
+  helius_api_key:
+    file: ./secrets/helius_api_key

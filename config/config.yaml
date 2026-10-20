@@ -46,6 +46,31 @@ collector:
   snapshot_tick_seconds: 15         # De quanto em quanto tempo o agendador procura tokens devidos
   dead_liquidity_sol: "0"           # Liquidez zerada marca o token como morto (nunca apagado)
 
+  # Janelas de coleta (RF1.6; ADR 0006): um bloco contínuo por mês, em UTC.
+  # Dentro da janela: detecção de tokens novos + dados on-chain da Helius.
+  # Fora dela: só snapshots de mercado dos tokens já detectados (até a morte).
+  windows:
+    - start: "2026-10-22T00:00:00Z"
+      end: "2026-11-01T00:00:00Z"
+  window_rules:
+    stop_detection_before_end_hours: 48 # Todo token detectado tem as 48h on-chain completas
+    stop_entries_before_end_hours: 6    # Paper trading não abre posição no fim da janela
+
+  # Holders, top holders e autoridades (RF1.2; ADR 0006). Só dentro da janela.
+  onchain:
+    schedule:
+      - until_age_hours: 2
+        interval_seconds: 60
+      - until_age_hours: 48
+        interval_seconds: 3600
+    mint_refresh_seconds: 3600        # Supply e autoridades: 1x/hora (autoridade revogada não volta)
+    holder_count_at_hours: [0, 1, 6, 24, 48]  # Contagem de holders (DAS, cara) só nesses pontos
+    top_holders: 20
+    excluded_owners:                  # Não contam no top 10 ajustado (RF2.4); o pool do token é excluído sempre
+      "1nc1nerator11111111111111111111111111111111": "queima"
+      "5Q544fKrFoe6tsEbD7S8EmxGTJYAKtTVhAW5Q5pge4j1": "pool Raydium AMM v4"
+      "GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL": "pool Raydium CPMM"
+
 providers:
   # Endpoints públicos (sem segredos). Chaves de API ficam em secrets/.
   pumpportal:
@@ -64,6 +89,18 @@ providers:
     binance_url: "https://api.binance.com/api/v3/ticker/price?symbol=SOLBRL"
     coingecko_url: "https://api.coingecko.com/api/v3/simple/price?ids=solana&vs_currencies=brl"
     cache_seconds: 60               # Cotação reaproveitada por até 1 minuto
+    timeout_seconds: 10
+
+  helius:
+    # A chave de API vem do segredo `helius_api_key`, nunca daqui.
+    rpc_url: "https://mainnet.helius-rpc.com/"
+    monthly_credits: 1000000          # Plano gratuito
+    credit_reserve_pct: "10"          # Margem que nunca é gasta pelo coletor
+    rpc_credits: 1                    # Custo de uma chamada RPC padrão
+    das_credits: 10                   # Custo de uma chamada DAS (contagem de holders)
+    max_requests_per_minute: 120      # Limite gratuito: 10/s RPC e 2/s DAS; usamos 2/s no total
+    holder_count_page_size: 1000
+    holder_count_max_pages: 5         # Acima de 5 mil contas, a contagem fica NULL (log avisa)
     timeout_seconds: 10
 
 fiscal:
