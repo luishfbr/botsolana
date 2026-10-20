@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
@@ -17,7 +17,13 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from botsolana.core.clock import ensure_utc
-from botsolana.db.models import CollectorGap, Token, TokenSnapshot
+from botsolana.db.models import (
+    CollectorGap,
+    ProviderUsage,
+    ServiceHeartbeat,
+    Token,
+    TokenSnapshot,
+)
 from botsolana.providers.base import MarketSnapshot, MigrationEvent
 
 if TYPE_CHECKING:
@@ -63,6 +69,51 @@ class CollectorRepository:
         async with self._engine.begin() as conn:
             result = await conn.execute(statement)
             return result.scalar_one_or_none() is not None
+
+    # ---------------------------------------------------------------- operação (ADR 0008)
+
+    async def beat(
+        self, service: str, *, now: datetime, started_at: datetime, version: str
+    ) -> None:
+        """Atualiza o batimento do serviço; o painel deduz daqui se ele está vivo."""
+        statement = insert(ServiceHeartbeat).values(
+            service=service,
+            last_beat_at=ensure_utc(now),
+            started_at=ensure_utc(started_at),
+            version=version,
+        )
+        statement = statement.on_conflict_do_update(
+            index_elements=[ServiceHeartbeat.service],
+            set_={
+                "last_beat_at": statement.excluded.last_beat_at,
+                "started_at": statement.excluded.started_at,
+                "version": statement.excluded.version,
+            },
+        )
+        async with self._engine.begin() as conn:
+            await conn.execute(statement)
+
+    async def add_provider_usage(
+        self, provider: str, day: date, *, credits: int, requests: int, now: datetime
+    ) -> None:
+        """Soma o uso no banco (sem ler e reescrever), para não perder incrementos."""
+        statement = insert(ProviderUsage).values(
+            provider=provider,
+            day=day,
+            credits=credits,
+            requests=requests,
+            updated_at=ensure_utc(now),
+        )
+        statement = statement.on_conflict_do_update(
+            index_elements=[ProviderUsage.provider, ProviderUsage.day],
+            set_={
+                "credits": ProviderUsage.credits + statement.excluded.credits,
+                "requests": ProviderUsage.requests + statement.excluded.requests,
+                "updated_at": statement.excluded.updated_at,
+            },
+        )
+        async with self._engine.begin() as conn:
+            await conn.execute(statement)
 
     # ---------------------------------------------------------------- lacunas (RF1.5)
 

@@ -4,7 +4,8 @@ Tarefas concorrentes:
 - detector: grava cada token migrado (RF1.1), só dentro da janela de coleta (RF1.6);
 - snapshots: dados de mercado com frequência decrescente (RF1.2 a RF1.4) e, dentro
   da janela, dados on-chain da Helius (holders e autoridades);
-- batimento para o healthcheck do container.
+- batimento para o healthcheck do container e no banco, com o uso dos
+  provedores, para o painel (ADR 0008).
 Cada componente registra as próprias lacunas (RF1.5).
 
 Variáveis de ambiente: as de conexão ao banco (ver botsolana.db.session) e
@@ -21,9 +22,11 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
+from botsolana import __version__
 from botsolana.collector.detector import MigrationDetector, WindowedDetector
 from botsolana.collector.gaps import GapTracker
 from botsolana.collector.health import HEALTH_FILE, write_heartbeats
+from botsolana.collector.heartbeat import ServiceIdentity, UsageMeter, write_db_heartbeats
 from botsolana.collector.onchain import CreditBudget, OnchainEnricher, estimate_spent
 from botsolana.collector.repository import CollectorRepository
 from botsolana.collector.snapshots import SnapshotScheduler
@@ -34,6 +37,7 @@ from botsolana.core.secrets import SecretError, read_secret
 from botsolana.db.session import create_engine
 from botsolana.providers.dexscreener import DexScreenerClient
 from botsolana.providers.exchange_rate import SolBrlRate
+from botsolana.providers.helius import PROVIDER as HELIUS_PROVIDER
 from botsolana.providers.helius import HeliusClient
 from botsolana.providers.http import build_client
 from botsolana.providers.pumpportal import PumpPortalMigrationStream
@@ -41,6 +45,7 @@ from botsolana.providers.pumpportal import PumpPortalMigrationStream
 DETECTOR_COMPONENT = "detector"
 MARKET_COMPONENT = "market_data"
 ONCHAIN_COMPONENT = "onchain_data"
+SERVICE_NAME = "collector"
 SOURCE_NAME = "pumpportal"
 MARKET_SOURCE_NAME = "dexscreener"
 
@@ -53,6 +58,7 @@ async def run() -> None:
     collector = config.collector
     helius_key = read_secret("helius_api_key")
     clock = SystemClock()
+    service = ServiceIdentity(SERVICE_NAME, __version__, started_at=clock.now())
     engine = create_engine(application_name="botsolana-collector")
     market_http = build_client(providers.dexscreener.timeout_seconds)
     rates_http = build_client(providers.sol_brl.timeout_seconds)
@@ -85,8 +91,9 @@ async def run() -> None:
         spent = estimate_spent(
             *await repository.onchain_snapshots_since(day_start), providers.helius
         )
+        helius = HeliusClient(providers.helius, helius_key, helius_http)
         onchain = OnchainEnricher(
-            source=HeliusClient(providers.helius, helius_key, helius_http),
+            source=helius,
             budget=CreditBudget(providers.helius, collector.windows, spent_today=spent, now=now),
             config=collector.onchain,
             windows=collector.windows,
@@ -109,6 +116,12 @@ async def run() -> None:
             asyncio.create_task(detector.run(), name="detector"),
             asyncio.create_task(snapshots.run(), name="snapshots"),
             asyncio.create_task(write_heartbeats(HEALTH_FILE, clock), name="heartbeat"),
+            asyncio.create_task(
+                write_db_heartbeats(
+                    repository, clock, service, [UsageMeter(HELIUS_PROVIDER, helius)]
+                ),
+                name="db_heartbeat",
+            ),
             asyncio.create_task(stop.wait(), name="stop"),
         ]
         log.info("collector_started")

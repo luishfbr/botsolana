@@ -48,11 +48,21 @@ O ADR 0006 estimou ~85 mil créditos/dia, contando 1 crédito por checagem. A im
 
 Por token: ~120 checagens nas 2h + 46 até 48h + ~50 de mint e donos + 5 contagens × 10 a 50 ≈ **270 a 470 créditos**. Com ~500 tokens/dia, isso dá **~135 a 235 mil créditos/dia**: entre 4 e 7 dias de janela por mês no plano gratuito, não ~11.
 
-Antes de fixar a duração da janela, meça o consumo real nos primeiros dias com a consulta abaixo e com o painel da Helius.
+Antes de fixar a duração da janela, meça o consumo real nos primeiros dias com as consultas abaixo e com o painel da Helius. O coletor grava os créditos que ele mesmo contou em `provider_usage`, a cada 30 s. Se ele cair, perde no máximo os últimos 30 s, e o dia contado é o UTC.
 
 ## Consultas úteis
 
 ```sql
+-- Créditos e requisições contados pelo coletor, por dia (UTC)
+SELECT day, credits, requests, updated_at
+FROM botsolana.provider_usage
+WHERE provider = 'helius'
+ORDER BY day DESC;
+
+-- O coletor está vivo? (batimento a cada 30 s)
+SELECT service, last_beat_at, now() - last_beat_at AS atraso, started_at, version
+FROM botsolana.service_heartbeats;
+
 -- Checagens on-chain e contagens de holders por dia (base da estimativa de créditos)
 SELECT date_trunc('day', ts) AS dia,
        count(*) FILTER (WHERE top_holders IS NOT NULL) AS checagens,

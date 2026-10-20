@@ -32,7 +32,8 @@ async def admin(migrated: Config, database_url: str) -> AsyncIterator[AsyncEngin
             await conn.execute(
                 text(
                     "TRUNCATE botsolana.collector_gaps, botsolana.token_snapshots,"
-                    " botsolana.tokens RESTART IDENTITY CASCADE"
+                    " botsolana.tokens, botsolana.service_heartbeats,"
+                    " botsolana.provider_usage RESTART IDENTITY CASCADE"
                 )
             )
 
@@ -137,3 +138,34 @@ async def test_detector_stores_each_new_token_once(
     async with admin.connect() as conn:
         mints = (await conn.execute(text("SELECT mint FROM botsolana.tokens ORDER BY mint"))).all()
     assert sorted(m[0] for m in mints) == sorted([MINT_A, MINT_B])
+
+
+async def test_heartbeat_upserts_one_row_per_service(
+    repo: CollectorRepository, admin: AsyncEngine
+) -> None:
+    await repo.beat("collector", now=T0, started_at=T0, version="0.0.1")
+    later = T0 + timedelta(seconds=30)
+    await repo.beat("collector", now=later, started_at=T0, version="0.0.1")
+    async with admin.connect() as conn:
+        rows = (
+            await conn.execute(
+                text("SELECT service, last_beat_at FROM botsolana.service_heartbeats")
+            )
+        ).all()
+    assert [(r.service, r.last_beat_at) for r in rows] == [("collector", later)]
+
+
+async def test_provider_usage_accumulates_per_day(
+    repo: CollectorRepository, admin: AsyncEngine
+) -> None:
+    day = T0.date()
+    await repo.add_provider_usage("helius", day, credits=10, requests=2, now=T0)
+    await repo.add_provider_usage("helius", day, credits=5, requests=1, now=T0)
+    await repo.add_provider_usage("helius", day + timedelta(days=1), credits=1, requests=1, now=T0)
+    async with admin.connect() as conn:
+        rows = (
+            await conn.execute(
+                text("SELECT day, credits, requests FROM botsolana.provider_usage ORDER BY day")
+            )
+        ).all()
+    assert [tuple(r) for r in rows] == [(day, 15, 3), (day + timedelta(days=1), 1, 1)]

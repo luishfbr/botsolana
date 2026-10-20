@@ -141,11 +141,13 @@ class HeliusClient:
         self._client = client
         self._limiter = limiter or RateLimiter(config.max_requests_per_minute)
         self.credits_spent = 0
+        self.requests_made = 0
 
     async def _call(self, method: str, params: Any, *, credits: int) -> Any:
         body = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
         # O crédito é cobrado mesmo quando a resposta vem com erro.
         self.credits_spent += credits
+        self.requests_made += 1
         response = await post_json(
             self._client, self._url, body, provider=PROVIDER, limiter=self._limiter
         )

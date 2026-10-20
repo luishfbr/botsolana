@@ -118,6 +118,7 @@ async def test_calls_count_credits_and_parse_results() -> None:
     assert [(b.address, b.amount) for b in largest] == [(ACCOUNT, 123)]
     assert owners == {ACCOUNT: OWNER}
     assert client.credits_spent == 3
+    assert client.requests_made == 3
     assert all(r.url.params["api-key"] == API_KEY for r in rpc.requests)
 
 
@@ -133,6 +134,7 @@ async def test_holder_count_paginates_and_counts_distinct_owners() -> None:
     async with http:
         assert await client.holder_count(MINT) == 1
     assert client.credits_spent == 20
+    assert client.requests_made == 2
 
 
 async def test_holder_count_returns_none_past_page_limit() -> None:

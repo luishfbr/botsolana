@@ -45,6 +45,7 @@ class FakeRates:
 class FakeHelius:
     def __init__(self, *_args: Any) -> None:
         self.credits_spent = 0
+        self.requests_made = 0
 
     async def mint_info(self, mint: str) -> None:
         return None
@@ -88,8 +89,8 @@ class FakeStream:
 async def admin(migrated: Config, database_url: str) -> AsyncIterator[AsyncEngine]:
     engine = create_async_engine(make_url(database_url))
     truncate = text(
-        "TRUNCATE botsolana.collector_gaps, botsolana.token_snapshots, botsolana.tokens"
-        " RESTART IDENTITY CASCADE"
+        "TRUNCATE botsolana.collector_gaps, botsolana.token_snapshots, botsolana.tokens,"
+        " botsolana.service_heartbeats, botsolana.provider_usage RESTART IDENTITY CASCADE"
     )
     async with engine.begin() as conn:
         await conn.execute(truncate)
