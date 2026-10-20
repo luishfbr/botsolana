@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false, "allowScriptTags": false, "selfRequestsOnly": true}'>
+  <title>{% block title %}botsolana{% endblock %} · botsolana</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='app.css') }}">
+  <script src="{{ url_for('static', path='vendor/htmx.min.js') }}" defer></script>
+  {% block head %}{% endblock %}
+</head>
+<body{% if session %} hx-headers='{"X-CSRF-Token": "{{ session.csrf_token }}"}'{% endif %}>
+  {% if session %}
+  <header class="topbar">
+    <span class="brand">botsolana</span>
+    <nav>
+      {% set current = request.url.path %}
+      <a href="/" {% if current == '/' %}aria-current="page"{% endif %}>Início</a>
+      {% block nav %}{% endblock %}
+    </nav>
+    <form method="post" action="/logout" class="logout">
+      <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
+      <button type="submit">Sair</button>
+    </form>
+  </header>
+  {% endif %}
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+  <footer>v{{ version }} · horários de Brasília</footer>
+</body>
+</html>

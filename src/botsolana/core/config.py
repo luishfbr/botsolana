@@ -367,6 +367,26 @@ class FiscalConfig(_Frozen):
         return self
 
 
+class DashboardConfig(_Frozen):
+    """Painel web (RF6; ADR 0008). O host de publicação fica no Compose (127.0.0.1)."""
+
+    port: int = Field(ge=1024, le=65535)
+    session_idle_minutes: int = Field(ge=5, le=240)
+    session_max_hours: int = Field(ge=1, le=24)
+    login_max_failures: int = Field(ge=1, le=20)
+    login_window_minutes: int = Field(ge=1, le=120)
+    login_lockout_minutes: int = Field(ge=1, le=1440)
+    heartbeat_stale_seconds: int = Field(ge=30)
+    refresh_seconds: int = Field(ge=5, le=600)
+    gate_continuous_hours: int = Field(ge=1)
+
+    @model_validator(mode="after")
+    def _session_limits(self) -> Self:
+        if self.session_idle_minutes > self.session_max_hours * 60:
+            raise ValueError("session_idle_minutes não pode passar de session_max_hours")
+        return self
+
+
 class AppConfig(_Frozen):
     schema_version: Literal[1]
     bankroll: BankrollConfig
@@ -375,6 +395,7 @@ class AppConfig(_Frozen):
     collector: CollectorConfig
     providers: ProvidersConfig
     fiscal: FiscalConfig
+    dashboard: DashboardConfig
 
 
 def load_config(path: Path) -> AppConfig:

@@ -22,6 +22,7 @@ Criado à mão (não é gerado pelo script):
 | Arquivo | Usado por | Para quê |
 | --- | --- | --- |
 | `helius_api_key` | `collector` | Chave da API da Helius (plano gratuito), para holders e autoridades (ADR 0006) |
+| `dashboard_password_hash` | `dashboard` | Hash Argon2 da senha do painel (ADR 0008); nunca a senha em si |
 
 Para criar: copie a chave do painel da Helius (dashboard.helius.dev → API Keys) e grave direto da área de transferência, para que ela não fique no histórico do terminal:
 
@@ -41,3 +42,13 @@ curl -s "https://mainnet.helius-rpc.com/?api-key=$(cat secrets/helius_api_key)" 
 Se a chave vazar, revogue no painel da Helius e crie outra (ver SECURITY.md).
 
 As senhas do banco são lidas **só na criação do volume**. Se você trocar um arquivo depois, troque também a senha no Postgres (`ALTER ROLE ... PASSWORD`) ou recrie o volume.
+
+## Senha do painel
+
+Crie ou troque com o script abaixo. Ele pede a senha sem mostrar na tela, exige no mínimo 16 caracteres e grava só o hash Argon2:
+
+```bash
+uv run python scripts/set_dashboard_password.py
+```
+
+A senha em si não fica em lugar nenhum do sistema. Guarde-a num gerenciador de senhas. Se esquecer, rode o script de novo.

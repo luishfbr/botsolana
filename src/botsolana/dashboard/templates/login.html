@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Entrar{% endblock %}
+{% block content %}
+<section class="login">
+  <h1>botsolana</h1>
+  <form method="post" action="/login">
+    <input type="hidden" name="csrf_token" value="{{ login_csrf }}">
+    <label for="password">Senha</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
+    {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+    <button type="submit">Entrar</button>
+  </form>
+</section>
+{% endblock %}

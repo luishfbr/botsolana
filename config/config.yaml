@@ -115,3 +115,15 @@ providers:
 fiscal:
   monthly_exempt_sales_limit_brl: "35000.00"
   alert_thresholds_pct: ["50", "80", "100"]
+
+dashboard:
+  # Painel web (RF6; ADR 0008). Publicado só em 127.0.0.1 no host (docker-compose.yml).
+  port: 8080
+  session_idle_minutes: 30            # Sem uso por 30 min: pede login de novo
+  session_max_hours: 12               # Duração máxima de uma sessão, mesmo em uso
+  login_max_failures: 5               # Erros de senha dentro da janela abaixo...
+  login_window_minutes: 15
+  login_lockout_minutes: 15           # ...bloqueiam o login por este tempo
+  heartbeat_stale_seconds: 90         # Batimento mais velho que isso: serviço parado
+  refresh_seconds: 30                 # Atualização automática da aba Operação
+  gate_continuous_hours: 72           # Gate da Fase 0: coletor rodando 72h seguidas
