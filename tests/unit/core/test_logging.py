@@ -1,4 +1,5 @@
 import json
+import logging
 
 import pytest
 from pydantic import SecretStr
@@ -33,3 +34,11 @@ def test_logs_are_json_with_service_and_redaction(capsys: pytest.CaptureFixture[
 def test_invalid_level() -> None:
     with pytest.raises(ValueError, match="nível"):
         configure_logging(service="test", level="LOUD")
+
+
+def test_http_client_request_logs_are_silenced(capsys: pytest.CaptureFixture[str]) -> None:
+    # O httpx registra a URL completa, que pode conter chave de API (Helius).
+    configure_logging(service="test", level="DEBUG", cache=False)
+    logging.getLogger("httpx").info("HTTP Request: POST https://x.test/?api-key=secret")
+    logging.getLogger("httpcore").debug("send_request_headers secret")
+    assert "secret" not in capsys.readouterr().out

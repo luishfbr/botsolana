@@ -22,6 +22,7 @@ import structlog
 from pydantic import SecretStr
 
 REDACTED = "[REDACTED]"
+QUIET_LOGGERS = ("httpx", "httpcore")
 # "token" sozinho NÃO entra: aqui "token" é o ativo negociado (mint, token_amount...).
 # Só nomes de credenciais: auth_token, bot_token, telegram_token, api_key, password...
 _SENSITIVE_KEY = re.compile(
@@ -60,6 +61,10 @@ def configure_logging(service: str, level: str = "INFO", *, cache: bool = True) 
         raise ValueError(f"nível de log inválido: {level}")
 
     logging.basicConfig(format="%(message)s", stream=sys.stdout, level=numeric_level, force=True)
+    # O httpx registra cada requisição com a URL completa em INFO; algumas URLs levam
+    # chave de API na query string (Helius). Só avisos e erros dessas bibliotecas passam.
+    for noisy in QUIET_LOGGERS:
+        logging.getLogger(noisy).setLevel(max(numeric_level, logging.WARNING))
     structlog.configure(
         processors=[
             structlog.contextvars.merge_contextvars,
