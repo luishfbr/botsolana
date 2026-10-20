@@ -4,7 +4,8 @@
 # Cria um papel por serviço, com o mínimo de privilégios (CLAUDE.md §6):
 #   postgres             superusuário, só para administração (nenhum serviço usa)
 #   botsolana_owner      dono do schema; usado só pelas migrações (Alembic)
-#   botsolana_collector  grava tokens, snapshots e lacunas (grants na migração)
+#   botsolana_collector  grava tokens, snapshots, lacunas, batimentos, uso dos
+#                        provedores e a carteira de teste (grants nas migrações)
 #   botsolana_dashboard  somente leitura
 #
 # As senhas vêm dos Docker secrets e são lidas pelo próprio psql (\set com

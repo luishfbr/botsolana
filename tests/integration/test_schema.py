@@ -107,6 +107,47 @@ async def test_invalid_enum_value_is_rejected(conn: AsyncConnection) -> None:
         await _open_trade(conn, mode="yolo")
 
 
+async def _wallet_tx(conn: AsyncConnection, signature: str = "sig1", fee: str = "0.000005") -> None:
+    await conn.execute(
+        text(
+            "INSERT INTO wallet_transactions (wallet, signature, slot, block_time, succeeded,"
+            " fee_sol, sol_delta, token_deltas, sol_brl_rate, sol_delta_brl, fee_brl, raw)"
+            " VALUES (:w, :s, 1, :ts, true, :fee, -0.010005, '[]', 850, -8.50, 0.00, '{}')"
+        ),
+        {"w": MINT, "s": signature, "ts": NOW, "fee": Decimal(fee)},
+    )
+
+
+async def test_wallet_transaction_is_imported_once(conn: AsyncConnection) -> None:
+    await _wallet_tx(conn)
+    with pytest.raises(IntegrityError, match="uq_wallet_transactions_signature"):
+        await _wallet_tx(conn)
+
+
+async def test_wallet_transaction_fee_cannot_be_negative(conn: AsyncConnection) -> None:
+    with pytest.raises(IntegrityError, match="ck_wallet_transactions_fee_non_negative"):
+        await _wallet_tx(conn, fee="-0.000005")
+
+
+async def test_heartbeat_cannot_precede_start(conn: AsyncConnection) -> None:
+    with pytest.raises(IntegrityError, match="ck_service_heartbeats_beat_after_start"):
+        await conn.execute(
+            text(
+                "INSERT INTO service_heartbeats (service, last_beat_at, started_at, version)"
+                " VALUES ('collector', :beat, :start, '0.0.1')"
+            ),
+            {"beat": NOW, "start": NOW.replace(hour=16)},
+        )
+
+
+async def test_provider_usage_cannot_be_negative(conn: AsyncConnection) -> None:
+    with pytest.raises(IntegrityError, match="ck_provider_usage_non_negative"):
+        await conn.execute(
+            text("INSERT INTO provider_usage (provider, day, credits) VALUES ('helius', :d, -1)"),
+            {"d": NOW.date()},
+        )
+
+
 # ----------------------------------------------------------------- permissões
 
 
@@ -133,6 +174,27 @@ async def test_collector_can_write_its_tables(conn: AsyncConnection) -> None:
     )
 
 
+async def test_collector_can_write_operation_tables(conn: AsyncConnection) -> None:
+    await _as_role(conn, "botsolana_collector")
+    await conn.execute(
+        text(
+            "INSERT INTO service_heartbeats (service, last_beat_at, started_at, version)"
+            " VALUES ('collector', :ts, :ts, '0.0.1')"
+            " ON CONFLICT (service) DO UPDATE SET last_beat_at = excluded.last_beat_at"
+        ),
+        {"ts": NOW},
+    )
+    await conn.execute(
+        text(
+            "INSERT INTO provider_usage (provider, day, credits, requests)"
+            " VALUES ('helius', :d, 10, 1) ON CONFLICT (provider, day) DO UPDATE"
+            " SET credits = provider_usage.credits + excluded.credits"
+        ),
+        {"d": NOW.date()},
+    )
+    await _wallet_tx(conn)
+
+
 @pytest.mark.parametrize(
     "statement",
     [
@@ -140,6 +202,10 @@ async def test_collector_can_write_its_tables(conn: AsyncConnection) -> None:
         "DELETE FROM token_snapshots",
         "INSERT INTO trades (mode, mint, status, opened_at) VALUES ('paper', 'x', 'open', now())",
         "SELECT * FROM bankroll_events",
+        "DELETE FROM service_heartbeats",
+        "DELETE FROM provider_usage",
+        "DELETE FROM wallet_transactions",
+        "UPDATE wallet_transactions SET succeeded = false",
     ],
 )
 async def test_collector_cannot_touch_the_rest(conn: AsyncConnection, statement: str) -> None:
@@ -151,5 +217,13 @@ async def test_collector_cannot_touch_the_rest(conn: AsyncConnection, statement:
 async def test_dashboard_is_read_only(conn: AsyncConnection) -> None:
     await _as_role(conn, "botsolana_dashboard")
     await conn.execute(text("SELECT count(*) FROM trades"))
+    for table in ("service_heartbeats", "provider_usage", "wallet_transactions"):
+        await conn.execute(text(f"SELECT count(*) FROM {table}"))  # noqa: S608 - nomes fixos
     with pytest.raises(DBAPIError, match="permission denied"):
         await _token(conn, MINT_2)
+
+
+async def test_dashboard_cannot_write_wallet_transactions(conn: AsyncConnection) -> None:
+    await _as_role(conn, "botsolana_dashboard")
+    with pytest.raises(DBAPIError, match="permission denied"):
+        await _wallet_tx(conn)

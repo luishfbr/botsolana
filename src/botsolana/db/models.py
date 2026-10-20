@@ -1,6 +1,7 @@
-"""Modelos ORM (SQLAlchemy 2.0) das 8 tabelas do sistema.
+"""Modelos ORM (SQLAlchemy 2.0) das 11 tabelas do sistema.
 
 Decisões de modelagem: docs/adr/0003-modelo-de-dados-e-parametros-de-risco.md
+Tabelas de operação e carteira de teste: docs/adr/0008-painel-web.md
 
 Convenções:
 - Tudo no schema `botsolana`; horários em `TIMESTAMPTZ` (UTC).
@@ -15,7 +16,7 @@ Convenções:
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
 from typing import Any
@@ -381,4 +382,68 @@ class CollectorGap(Base):
             unique=True,
             postgresql_where=text("ended_at IS NULL"),
         ),
+    )
+
+
+# --------------------------------------------------------------------------- operação
+
+
+class ServiceHeartbeat(Base):
+    """Último batimento de cada serviço; o painel deduz daqui se ele está vivo."""
+
+    __tablename__ = "service_heartbeats"
+
+    service: Mapped[str] = mapped_column(String(50), primary_key=True)
+    last_beat_at: Mapped[datetime]
+    started_at: Mapped[datetime] = mapped_column(comment="Quando o processo atual subiu")
+    version: Mapped[str] = mapped_column(String(32))
+
+    __table_args__ = (CheckConstraint("last_beat_at >= started_at", name="beat_after_start"),)
+
+
+class ProviderUsage(Base):
+    """Créditos e requisições por provedor e por dia (UTC)."""
+
+    __tablename__ = "provider_usage"
+
+    provider: Mapped[str] = mapped_column(String(30), primary_key=True)
+    day: Mapped[date] = mapped_column(primary_key=True)
+    credits: Mapped[int] = mapped_column(BigInteger, server_default=text("0"))
+    requests: Mapped[int] = mapped_column(BigInteger, server_default=text("0"))
+    updated_at: Mapped[datetime] = _utc_now_default()
+
+    __table_args__ = (CheckConstraint("credits >= 0 AND requests >= 0", name="non_negative"),)
+
+
+class WalletTransaction(Base):
+    """Transação da carteira de teste, lida pelo endereço público (gate da Fase 0).
+
+    A cotação é a do momento da importação; a cotação histórica para fins
+    fiscais fica com o módulo `fiscal`.
+    """
+
+    __tablename__ = "wallet_transactions"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    wallet: Mapped[str] = mapped_column(Address)
+    signature: Mapped[str] = mapped_column(Signature, unique=True)
+    slot: Mapped[int] = mapped_column(BigInteger)
+    block_time: Mapped[datetime]
+    succeeded: Mapped[bool]
+    fee_sol: Mapped[Decimal] = mapped_column(SolAmount)
+    sol_delta: Mapped[Decimal] = mapped_column(
+        SolAmount, comment="Variação do saldo da carteira, já com a taxa"
+    )
+    token_deltas: Mapped[list[dict[str, str]]] = mapped_column(
+        JSONB, comment="[{mint, delta}] com delta em texto decimal"
+    )
+    sol_brl_rate: Mapped[Decimal] = mapped_column(Rate)
+    sol_delta_brl: Mapped[Decimal] = mapped_column(BrlAmount)
+    fee_brl: Mapped[Decimal] = mapped_column(BrlAmount)
+    raw: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    imported_at: Mapped[datetime] = _utc_now_default()
+
+    __table_args__ = (
+        CheckConstraint("fee_sol >= 0 AND fee_brl >= 0", name="fee_non_negative"),
+        Index(None, "wallet", "block_time"),
     )
