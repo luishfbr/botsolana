@@ -23,10 +23,19 @@ Criado à mão (não é gerado pelo script):
 | --- | --- | --- |
 | `helius_api_key` | `collector` | Chave da API da Helius (plano gratuito), para holders e autoridades (ADR 0006) |
 
-Para criar: copie a chave do painel da Helius (dashboard.helius.dev → API Keys) e grave só o valor, sem quebra de linha:
+Para criar: copie a chave do painel da Helius (dashboard.helius.dev → API Keys) e grave direto da área de transferência, para que ela não fique no histórico do terminal:
 
 ```bash
-printf '%s' 'SUA_CHAVE' > secrets/helius_api_key && chmod 600 secrets/helius_api_key
+pbpaste > secrets/helius_api_key && chmod 600 secrets/helius_api_key   # macOS
+```
+
+No Linux, use `xclip -o` ou crie o arquivo num editor. Nunca cole a chave em chats, issues ou commits. Se isso acontecer, revogue e gere outra.
+
+Para testar (gasta 1 crédito; a resposta esperada contém `"result":"ok"`):
+
+```bash
+curl -s "https://mainnet.helius-rpc.com/?api-key=$(cat secrets/helius_api_key)" \
+  -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"getHealth"}'
 ```
 
 Se a chave vazar, revogue no painel da Helius e crie outra (ver SECURITY.md).
