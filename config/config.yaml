@@ -50,8 +50,8 @@ collector:
   # Dentro da janela: detecção de tokens novos + dados on-chain da Helius.
   # Fora dela: só snapshots de mercado dos tokens já detectados (até a morte).
   windows:
-    - start: "2026-10-22T00:00:00Z"
-      end: "2026-11-01T00:00:00Z"
+    - start: "2026-10-21T00:00:00Z"   # Primeira medição de créditos (6 dias)
+      end: "2026-10-27T00:00:00Z"
   window_rules:
     stop_detection_before_end_hours: 48 # Todo token detectado tem as 48h on-chain completas
     stop_entries_before_end_hours: 6    # Paper trading não abre posição no fim da janela
