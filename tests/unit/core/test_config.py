@@ -185,3 +185,17 @@ def test_helius_url_must_use_https(tmp_path: Path, raw: dict[str, Any]) -> None:
     data["providers"]["helius"]["rpc_url"] = "http://mainnet.helius-rpc.com/"
     with pytest.raises(ConfigError, match="https://"):
         load_config(_write(tmp_path, data))
+
+
+def test_test_wallet_is_disabled_by_default() -> None:
+    assert load_config(REPO_CONFIG).collector.test_wallet.address is None
+
+
+def test_test_wallet_accepts_only_a_public_address(tmp_path: Path, raw: dict[str, Any]) -> None:
+    data = copy.deepcopy(raw)
+    data["collector"]["test_wallet"]["address"] = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+    assert load_config(_write(tmp_path, data)).collector.test_wallet.address is not None
+    # Uma chave privada em base58 tem 87-88 caracteres: não passa como endereço.
+    data["collector"]["test_wallet"]["address"] = "5" * 88
+    with pytest.raises(ConfigError, match="endereço Solana inválido"):
+        load_config(_write(tmp_path, data))

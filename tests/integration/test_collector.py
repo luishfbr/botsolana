@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncGenerator, AsyncIterator
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 
 import pytest
 from alembic.config import Config
@@ -15,7 +16,7 @@ from botsolana.collector.detector import MigrationDetector
 from botsolana.collector.gaps import REASON_SHUTDOWN, REASON_UNEXPECTED, GapTracker
 from botsolana.collector.repository import CollectorRepository
 from botsolana.core.clock import FrozenClock
-from botsolana.providers.base import MigrationEvent
+from botsolana.providers.base import MigrationEvent, TokenDelta, WalletTransactionData
 
 T0 = datetime(2026, 10, 12, 15, 0, tzinfo=UTC)
 MINT_A = "So11111111111111111111111111111111111111112"
@@ -33,7 +34,8 @@ async def admin(migrated: Config, database_url: str) -> AsyncIterator[AsyncEngin
                 text(
                     "TRUNCATE botsolana.collector_gaps, botsolana.token_snapshots,"
                     " botsolana.tokens, botsolana.service_heartbeats,"
-                    " botsolana.provider_usage RESTART IDENTITY CASCADE"
+                    " botsolana.provider_usage, botsolana.wallet_transactions"
+                    " RESTART IDENTITY CASCADE"
                 )
             )
 
@@ -169,3 +171,42 @@ async def test_provider_usage_accumulates_per_day(
             )
         ).all()
     assert [tuple(r) for r in rows] == [(day, 15, 3), (day + timedelta(days=1), 1, 1)]
+
+
+def _wallet_tx(signature: str, slot: int) -> WalletTransactionData:
+    return WalletTransactionData(
+        signature=signature,
+        slot=slot,
+        block_time=T0,
+        succeeded=True,
+        fee_sol=Decimal("0.000005"),
+        sol_delta=Decimal("-0.010005"),
+        token_deltas=(TokenDelta(mint=MINT_B, delta=Decimal("1.5")),),
+        raw={"slot": slot},
+    )
+
+
+async def test_wallet_transactions_are_saved_once_with_brl(
+    repo: CollectorRepository, admin: AsyncEngine
+) -> None:
+    old, new = "4" * 87 + "A", "5" * 87 + "A"
+    assert await repo.latest_wallet_signature(MINT_A) is None
+    assert await repo.save_wallet_transaction(MINT_A, _wallet_tx(old, 1), sol_brl_rate=Decimal(850))
+    assert await repo.save_wallet_transaction(MINT_A, _wallet_tx(new, 2), sol_brl_rate=Decimal(850))
+    assert not await repo.save_wallet_transaction(
+        MINT_A, _wallet_tx(new, 2), sol_brl_rate=Decimal(850)
+    )
+    assert await repo.latest_wallet_signature(MINT_A) == new
+    async with admin.connect() as conn:
+        row = (
+            await conn.execute(
+                text(
+                    "SELECT sol_delta_brl, fee_brl, token_deltas FROM botsolana.wallet_transactions"
+                    " WHERE signature = :s"
+                ),
+                {"s": new},
+            )
+        ).one()
+    assert row.sol_delta_brl == Decimal("-8.50")
+    assert row.fee_brl == Decimal("0.00")
+    assert row.token_deltas == [{"mint": MINT_B, "delta": "1.5"}]

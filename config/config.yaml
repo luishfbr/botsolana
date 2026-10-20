@@ -71,6 +71,15 @@ collector:
       "5Q544fKrFoe6tsEbD7S8EmxGTJYAKtTVhAW5Q5pge4j1": "pool Raydium AMM v4"
       "GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL": "pool Raydium CPMM"
 
+  # Carteira de teste (gate da Fase 0; ADR 0008): importada pelo endereço PÚBLICO,
+  # sempre, inclusive fora da janela. Nunca coloque aqui uma chave privada.
+  # Custo: 1 crédito por consulta + 1 por transação nova (~300 créditos/dia).
+  test_wallet:
+    address: null                     # Endereço público; null desliga a importação
+    poll_seconds: 300
+    signatures_page_size: 100         # Assinaturas por consulta (getSignaturesForAddress)
+    max_pages_per_poll: 5             # Teto por ciclo; o histórico mais antigo que isso é ignorado
+
 providers:
   # Endpoints públicos (sem segredos). Chaves de API ficam em secrets/.
   pumpportal:

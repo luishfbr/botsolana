@@ -4,6 +4,7 @@ Tarefas concorrentes:
 - detector: grava cada token migrado (RF1.1), só dentro da janela de coleta (RF1.6);
 - snapshots: dados de mercado com frequência decrescente (RF1.2 a RF1.4) e, dentro
   da janela, dados on-chain da Helius (holders e autoridades);
+- carteira de teste: transações lidas pelo endereço público, sempre (ADR 0008);
 - batimento para o healthcheck do container e no banco, com o uso dos
   provedores, para o painel (ADR 0008).
 Cada componente registra as próprias lacunas (RF1.5).
@@ -30,6 +31,7 @@ from botsolana.collector.heartbeat import ServiceIdentity, UsageMeter, write_db_
 from botsolana.collector.onchain import CreditBudget, OnchainEnricher, estimate_spent
 from botsolana.collector.repository import CollectorRepository
 from botsolana.collector.snapshots import SnapshotScheduler
+from botsolana.collector.wallet import WatchedWalletImporter
 from botsolana.core.clock import SystemClock
 from botsolana.core.config import ConfigError, load_config
 from botsolana.core.logging import configure_logging, get_logger
@@ -102,9 +104,10 @@ async def run() -> None:
             clock_now=clock.now,
         )
         log.info("helius_budget", spent_today_estimate=spent)
+        rates = SolBrlRate(providers.sol_brl, rates_http)
         snapshots = SnapshotScheduler(
             DexScreenerClient(providers.dexscreener, market_http),
-            SolBrlRate(providers.sol_brl, rates_http),
+            rates,
             repository,
             market_gaps,
             collector,
@@ -124,6 +127,12 @@ async def run() -> None:
             ),
             asyncio.create_task(stop.wait(), name="stop"),
         ]
+        wallet = collector.test_wallet
+        if wallet.address is None:
+            log.info("test_wallet_disabled", reason="collector.test_wallet.address vazio")
+        else:
+            importer = WatchedWalletImporter(wallet.address, wallet, helius, rates, repository)
+            tasks.append(asyncio.create_task(importer.run(), name="test_wallet"))
         log.info("collector_started")
         done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
         for task in pending:

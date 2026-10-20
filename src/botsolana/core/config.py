@@ -221,6 +221,19 @@ class OnchainConfig(_Frozen):
         return None
 
 
+class WatchedWalletConfig(_Frozen):
+    """Carteira de teste lida pelo endereço público (gate da Fase 0; ADR 0008).
+
+    Só o endereço público: nas Fases 0 a 2 nenhuma chave privada existe no sistema.
+    Sem endereço, a importação fica desligada.
+    """
+
+    address: SolanaAddress | None = None
+    poll_seconds: int = Field(ge=60)
+    signatures_page_size: int = Field(ge=1, le=1000)
+    max_pages_per_poll: int = Field(ge=1)
+
+
 class CollectorConfig(_Frozen):
     snapshot_schedule: tuple[SnapshotTier, ...] = Field(min_length=1)
     long_tail_interval_seconds: int = Field(ge=60)
@@ -229,6 +242,7 @@ class CollectorConfig(_Frozen):
     windows: tuple[CollectionWindow, ...]
     window_rules: WindowRulesConfig
     onchain: OnchainConfig
+    test_wallet: WatchedWalletConfig
 
     @model_validator(mode="after")
     def _schedule_increasing(self) -> Self:

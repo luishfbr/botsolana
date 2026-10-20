@@ -17,14 +17,16 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from botsolana.core.clock import ensure_utc
+from botsolana.core.money import sol_to_brl
 from botsolana.db.models import (
     CollectorGap,
     ProviderUsage,
     ServiceHeartbeat,
     Token,
     TokenSnapshot,
+    WalletTransaction,
 )
-from botsolana.providers.base import MarketSnapshot, MigrationEvent
+from botsolana.providers.base import MarketSnapshot, MigrationEvent, WalletTransactionData
 
 if TYPE_CHECKING:
     from botsolana.collector.onchain import OnchainData
@@ -114,6 +116,45 @@ class CollectorRepository:
         )
         async with self._engine.begin() as conn:
             await conn.execute(statement)
+
+    # ---------------------------------------------------------------- carteira de teste
+
+    async def latest_wallet_signature(self, wallet: str) -> str | None:
+        """Assinatura mais recente já importada (ponto de partida da próxima consulta)."""
+        statement = (
+            select(WalletTransaction.signature)
+            .where(WalletTransaction.wallet == wallet)
+            .order_by(WalletTransaction.slot.desc(), WalletTransaction.id.desc())
+            .limit(1)
+        )
+        async with self._engine.connect() as conn:
+            return (await conn.execute(statement)).scalar_one_or_none()
+
+    async def save_wallet_transaction(
+        self, wallet: str, tx: WalletTransactionData, *, sol_brl_rate: Decimal
+    ) -> bool:
+        """Grava a transação. Devolve `False` se ela já tinha sido importada."""
+        statement = (
+            insert(WalletTransaction)
+            .values(
+                wallet=wallet,
+                signature=tx.signature,
+                slot=tx.slot,
+                block_time=ensure_utc(tx.block_time),
+                succeeded=tx.succeeded,
+                fee_sol=tx.fee_sol,
+                sol_delta=tx.sol_delta,
+                token_deltas=[{"mint": d.mint, "delta": str(d.delta)} for d in tx.token_deltas],
+                sol_brl_rate=sol_brl_rate,
+                sol_delta_brl=sol_to_brl(tx.sol_delta, sol_brl_rate),
+                fee_brl=sol_to_brl(tx.fee_sol, sol_brl_rate),
+                raw=tx.raw,
+            )
+            .on_conflict_do_nothing(index_elements=[WalletTransaction.signature])
+            .returning(WalletTransaction.id)
+        )
+        async with self._engine.begin() as conn:
+            return (await conn.execute(statement)).scalar_one_or_none() is not None
 
     # ---------------------------------------------------------------- lacunas (RF1.5)
 

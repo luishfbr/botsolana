@@ -80,6 +80,24 @@ ORDER BY started_at DESC;
 
 Para o gate "≥ 90% dos dias de janela sem falha", considere só a parte de cada lacuna que cai dentro de uma janela. Uma parada inesperada que comece na janela e termine depois dela é registrada inteira com o motivo de falha.
 
+## Carteira de teste (gate da Fase 0)
+
+O coletor importa as transações de uma carteira pelo **endereço público** (ADR 0008). Isso roda sempre, inclusive fora da janela, a cada `poll_seconds`.
+
+1. Use uma carteira exclusiva para teste, com poucos centavos de SOL.
+2. Coloque só o endereço público em `collector.test_wallet.address` no `config/config.yaml`. **Nunca** coloque a chave privada nem a frase de recuperação, e o config recusa tudo que não for um endereço.
+3. Reinicie o coletor (`docker compose up -d collector`). Faça uma transferência pequena e espere até `poll_seconds`.
+
+Custo: 1 crédito por consulta e 1 por transação nova, cerca de 300 por dia. Esses créditos entram em `provider_usage`.
+
+Na primeira importação, o coletor traz no máximo `signatures_page_size × max_pages_per_poll` transações, da mais recente para trás. O histórico mais antigo que isso é ignorado, e o log avisa com `test_wallet_history_truncated`. A cotação SOL/BRL gravada é a do momento da importação.
+
+```sql
+SELECT block_time, succeeded, sol_delta, sol_delta_brl, fee_sol, token_deltas
+FROM botsolana.wallet_transactions
+ORDER BY block_time DESC;
+```
+
 ## Primeiro teste real (pendências)
 
 - **Exclusão do pool no top 10:** o coletor assume que o dono da conta do pool é o próprio endereço do pool informado pelo DexScreener, como acontece no PumpSwap. Confira num token real se a maior conta foi marcada como `"pool do token"` em `top_holders`. Se não foi, adicione o dono certo em `collector.onchain.excluded_owners`.

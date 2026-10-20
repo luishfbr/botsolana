@@ -5,6 +5,8 @@ Chamadas e custo no plano gratuito:
 - `getTokenLargestAccounts`: as 20 maiores contas de token do mint — RPC.
 - `getMultipleAccounts` (jsonParsed): dono de cada conta de token, até 100 por chamada — RPC.
 - `getTokenAccounts` (DAS): todas as contas, paginado, para contar holders — DAS por página.
+- `getSignaturesForAddress` e `getTransaction` (jsonParsed): histórico da carteira de
+  teste, lido pelo endereço público (ADR 0008) — RPC.
 
 A chave de API vai na query string (exigência da Helius). Por isso a URL nunca é
 registrada em log nem em mensagens de erro (ver `post_json`).
@@ -13,6 +15,8 @@ registrada em log nem em mensagens de erro (ver `post_json`).
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Any
 
 import httpx
@@ -20,8 +24,15 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
 from botsolana.core.config import HeliusConfig
 from botsolana.core.logging import get_logger
-from botsolana.core.solana import SolanaAddress
-from botsolana.providers.base import MintInfo, TokenAccountBalance
+from botsolana.core.money import lamports_to_sol
+from botsolana.core.solana import SolanaAddress, TxSignature
+from botsolana.providers.base import (
+    MintInfo,
+    SignatureInfo,
+    TokenAccountBalance,
+    TokenDelta,
+    WalletTransactionData,
+)
 from botsolana.providers.http import ProviderError, RateLimiter, post_json
 
 log = get_logger(__name__)
@@ -58,6 +69,132 @@ class _DasTokenAccount(_Loose):
 
 class _DasPage(_Loose):
     token_accounts: list[_DasTokenAccount]
+
+
+class _Signature(_Loose):
+    signature: TxSignature
+    slot: int = Field(ge=0)
+    block_time: int | None = Field(default=None, alias="blockTime")
+
+
+class _AccountKey(_Loose):
+    pubkey: SolanaAddress
+
+
+class _UiTokenAmount(_Loose):
+    amount: int = Field(ge=0)
+    decimals: int = Field(ge=0, le=255)
+
+
+class _TokenBalance(_Loose):
+    mint: SolanaAddress
+    owner: SolanaAddress | None = None
+    ui_token_amount: _UiTokenAmount = Field(alias="uiTokenAmount")
+
+
+class _TxMeta(_Loose):
+    err: Any = None
+    fee: int = Field(ge=0)
+    pre_balances: list[int] = Field(alias="preBalances")
+    post_balances: list[int] = Field(alias="postBalances")
+    pre_token_balances: list[_TokenBalance] = Field(default_factory=list, alias="preTokenBalances")
+    post_token_balances: list[_TokenBalance] = Field(
+        default_factory=list, alias="postTokenBalances"
+    )
+
+
+class _TxMessage(_Loose):
+    account_keys: list[_AccountKey] = Field(alias="accountKeys", min_length=1)
+
+
+class _TxBody(_Loose):
+    message: _TxMessage
+
+
+class _Transaction(_Loose):
+    slot: int = Field(ge=0)
+    block_time: int | None = Field(default=None, alias="blockTime")
+    meta: _TxMeta
+    transaction: _TxBody
+
+
+def _utc(timestamp: int | None) -> datetime | None:
+    return None if timestamp is None else datetime.fromtimestamp(timestamp, tz=UTC)
+
+
+def parse_signatures(result: Any) -> list[SignatureInfo]:
+    if not isinstance(result, list):
+        raise ProviderError(f"{PROVIDER}: resposta inesperada em getSignaturesForAddress")
+    signatures: list[SignatureInfo] = []
+    for item in result:
+        try:
+            parsed = _Signature.model_validate(item)
+        except ValidationError:
+            # Pular uma assinatura deixaria um buraco silencioso no histórico.
+            raise ProviderError(f"{PROVIDER}: assinatura inválida no histórico") from None
+        signatures.append(
+            SignatureInfo(
+                signature=parsed.signature, slot=parsed.slot, block_time=_utc(parsed.block_time)
+            )
+        )
+    return signatures
+
+
+def _token_deltas(meta: _TxMeta, wallet: str) -> tuple[TokenDelta, ...]:
+    """Soma, por mint, a variação das contas de token cujo dono é a carteira."""
+    raw: dict[str, int] = {}
+    decimals: dict[str, int] = {}
+    for sign, balances in ((-1, meta.pre_token_balances), (1, meta.post_token_balances)):
+        for balance in balances:
+            if balance.owner != wallet:
+                continue
+            raw[balance.mint] = raw.get(balance.mint, 0) + sign * balance.ui_token_amount.amount
+            decimals[balance.mint] = balance.ui_token_amount.decimals
+    return tuple(
+        TokenDelta(mint=mint, delta=Decimal(amount).scaleb(-decimals[mint]))
+        for mint, amount in sorted(raw.items())
+        if amount != 0
+    )
+
+
+def parse_wallet_transaction(
+    signature: str, wallet: str, result: Any
+) -> WalletTransactionData | None:
+    """Efeito da transação na carteira; `None` se ela não existir (ainda) no nó."""
+    if result is None:
+        return None
+    try:
+        tx = _Transaction.model_validate(result)
+    except ValidationError as exc:
+        log.warning(
+            "helius_invalid_transaction",
+            signature=signature,
+            errors=exc.errors(include_input=False),
+        )
+        raise ProviderError(f"{PROVIDER}: transação em formato inesperado") from None
+    keys = [key.pubkey for key in tx.transaction.message.account_keys]
+    meta = tx.meta
+    if not len(keys) == len(meta.pre_balances) == len(meta.post_balances):
+        raise ProviderError(f"{PROVIDER}: saldos não batem com as contas da transação")
+    block_time = _utc(tx.block_time)
+    if block_time is None:
+        raise ProviderError(f"{PROVIDER}: transação sem horário do bloco")
+    sol_delta = Decimal(0)
+    if wallet in keys:
+        index = keys.index(wallet)
+        sol_delta = lamports_to_sol(meta.post_balances[index] - meta.pre_balances[index])
+    # A taxa é paga pela primeira conta (fee payer).
+    fee_sol = lamports_to_sol(meta.fee) if keys[0] == wallet else Decimal(0)
+    return WalletTransactionData(
+        signature=signature,
+        slot=tx.slot,
+        block_time=block_time,
+        succeeded=meta.err is None,
+        fee_sol=fee_sol,
+        sol_delta=sol_delta,
+        token_deltas=_token_deltas(meta, wallet),
+        raw=result,
+    )
 
 
 def _parsed_info(account: Any, expected_type: str) -> Any:
@@ -207,3 +344,32 @@ class HeliusClient:
                 return len(holders)
         log.info("holder_count_truncated", mint=mint, max_pages=self._config.holder_count_max_pages)
         return None
+
+    async def signatures(
+        self, address: str, *, limit: int, before: str | None = None, until: str | None = None
+    ) -> list[SignatureInfo]:
+        """Assinaturas do endereço, da mais recente para a mais antiga."""
+        options: dict[str, Any] = {"limit": limit, "commitment": "finalized"}
+        if before is not None:
+            options["before"] = before
+        if until is not None:
+            options["until"] = until
+        result = await self._call(
+            "getSignaturesForAddress", [address, options], credits=self._config.rpc_credits
+        )
+        return parse_signatures(result)
+
+    async def wallet_transaction(self, signature: str, wallet: str) -> WalletTransactionData | None:
+        result = await self._call(
+            "getTransaction",
+            [
+                signature,
+                {
+                    "encoding": "jsonParsed",
+                    "commitment": "finalized",
+                    "maxSupportedTransactionVersion": 0,
+                },
+            ],
+            credits=self._config.rpc_credits,
+        )
+        return parse_wallet_transaction(signature, wallet, result)

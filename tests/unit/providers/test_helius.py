@@ -1,4 +1,5 @@
 import json
+from decimal import Decimal
 from typing import Any
 
 import httpx
@@ -7,7 +8,12 @@ from pydantic import SecretStr
 
 from botsolana.core.config import HeliusConfig
 from botsolana.core.logging import configure_logging
-from botsolana.providers.helius import HeliusClient, parse_mint_info, parse_owners
+from botsolana.providers.helius import (
+    HeliusClient,
+    parse_mint_info,
+    parse_owners,
+    parse_wallet_transaction,
+)
 from botsolana.providers.http import ProviderError, RateLimiter, build_client, post_json
 
 MINT = "7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr"
@@ -171,3 +177,119 @@ async def test_network_error_message_hides_url() -> None:
         with pytest.raises(ProviderError) as exc:
             await post_json(http, url, {}, provider="helius", sleep=no_sleep)
     assert API_KEY not in str(exc.value)
+
+
+# ----------------------------------------------------------- carteira de teste
+
+WALLET = OWNER
+OTHER = AUTHORITY_ADDRESS
+SIG = "5" * 87 + "A"
+SIG_2 = "4" * 87 + "B"
+
+
+def _token_balance(index: int, owner: str, amount: str) -> dict[str, Any]:
+    return {
+        "accountIndex": index,
+        "mint": MINT,
+        "owner": owner,
+        "uiTokenAmount": {"amount": amount, "decimals": 6, "uiAmount": None},
+    }
+
+
+def _tx(
+    *,
+    payer: str = WALLET,
+    pre: tuple[int, int] = (1_000_000_000, 0),
+    post: tuple[int, int] = (989_995_000, 10_000_000),
+    err: Any = None,
+    block_time: int | None = 1_760_000_000,
+) -> dict[str, Any]:
+    other = OTHER if payer == WALLET else WALLET
+    return {
+        "slot": 300,
+        "blockTime": block_time,
+        "meta": {
+            "err": err,
+            "fee": 5000,
+            "preBalances": list(pre),
+            "postBalances": list(post),
+            "preTokenBalances": [_token_balance(2, WALLET, "0")],
+            "postTokenBalances": [
+                _token_balance(2, WALLET, "1500000"),
+                _token_balance(3, OTHER, "999"),  # outro dono: ignorado
+            ],
+        },
+        "transaction": {
+            "message": {"accountKeys": [{"pubkey": payer}, {"pubkey": other}]},
+            "signatures": [SIG],
+        },
+    }
+
+
+def test_wallet_transaction_reads_balance_changes() -> None:
+    tx = parse_wallet_transaction(SIG, WALLET, _tx())
+    assert tx is not None
+    assert tx.succeeded
+    assert tx.fee_sol == Decimal("0.000005")
+    assert tx.sol_delta == Decimal("-0.010005")  # 0,01 enviado + taxa
+    assert [(d.mint, d.delta) for d in tx.token_deltas] == [(MINT, Decimal("1.5"))]
+    assert tx.block_time.tzinfo is not None
+
+
+def test_fee_is_zero_when_another_account_pays() -> None:
+    tx = parse_wallet_transaction(
+        SIG, WALLET, _tx(payer=OTHER, pre=(1_000_000_000, 0), post=(989_995_000, 10_000_000))
+    )
+    assert tx is not None
+    assert tx.fee_sol == 0
+    assert tx.sol_delta == Decimal("0.01")
+
+
+def test_failed_transaction_is_kept_as_failed() -> None:
+    tx = parse_wallet_transaction(SIG, WALLET, _tx(err={"InstructionError": [0, "Custom"]}))
+    assert tx is not None
+    assert not tx.succeeded
+
+
+def test_missing_transaction_returns_none() -> None:
+    assert parse_wallet_transaction(SIG, WALLET, None) is None
+
+
+@pytest.mark.parametrize(
+    ("payload", "message"),
+    [
+        (_tx(block_time=None), "sem horário"),
+        ({**_tx(), "meta": {**_tx()["meta"], "postBalances": [1]}}, "saldos não batem"),
+        ({"slot": 1}, "formato inesperado"),
+    ],
+)
+def test_malformed_transaction_raises(payload: Any, message: str) -> None:
+    with pytest.raises(ProviderError, match=message):
+        parse_wallet_transaction(SIG, WALLET, payload)
+
+
+async def test_signatures_paginate_and_count_credits() -> None:
+    seen: list[Any] = []
+
+    def signatures(params: Any) -> list[dict[str, Any]]:
+        seen.append(params)
+        return [
+            {"signature": SIG, "slot": 2, "blockTime": 1_760_000_100, "err": None},
+            {"signature": SIG_2, "slot": 1, "blockTime": None, "err": None},
+        ]
+
+    client, http = _client(Rpc({"getSignaturesForAddress": signatures}))
+    async with http:
+        result = await client.signatures(WALLET, limit=2, until=SIG_2)
+    assert [s.signature for s in result] == [SIG, SIG_2]
+    assert result[1].block_time is None
+    assert seen[0] == [WALLET, {"limit": 2, "commitment": "finalized", "until": SIG_2}]
+    assert client.credits_spent == 1
+
+
+async def test_invalid_signature_in_history_raises() -> None:
+    rpc = Rpc({"getSignaturesForAddress": [{"signature": "nope", "slot": 1}]})
+    client, http = _client(rpc)
+    async with http:
+        with pytest.raises(ProviderError, match="assinatura inválida"):
+            await client.signatures(WALLET, limit=10)

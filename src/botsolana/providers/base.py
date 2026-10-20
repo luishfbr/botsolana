@@ -8,9 +8,9 @@ from __future__ import annotations
 
 from collections.abc import AsyncGenerator, Sequence
 from decimal import Decimal
-from typing import Protocol
+from typing import Any, Protocol
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from botsolana.core.solana import SolanaAddress, TxSignature
 
@@ -105,3 +105,49 @@ class OnchainSource(Protocol):
     async def owners(self, accounts: Sequence[str]) -> dict[str, str]: ...
 
     async def holder_count(self, mint: str) -> int | None: ...
+
+
+class SignatureInfo(BaseModel):
+    """Uma assinatura do histórico de um endereço (mais recente primeiro)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    signature: TxSignature
+    slot: int = Field(ge=0)
+    block_time: AwareDatetime | None
+
+
+class TokenDelta(BaseModel):
+    """Variação do saldo de um token do dono, já com as casas decimais."""
+
+    model_config = ConfigDict(frozen=True)
+
+    mint: SolanaAddress
+    delta: Decimal
+
+
+class WalletTransactionData(BaseModel):
+    """Efeito de uma transação numa carteira, lido dos saldos antes e depois."""
+
+    model_config = ConfigDict(frozen=True)
+
+    signature: TxSignature
+    slot: int = Field(ge=0)
+    block_time: AwareDatetime
+    succeeded: bool
+    fee_sol: Decimal = Field(ge=0, description="Taxa paga pela carteira; zero se outra pagou")
+    sol_delta: Decimal = Field(description="Variação do saldo em SOL, já com a taxa")
+    token_deltas: tuple[TokenDelta, ...]
+    raw: dict[str, Any]
+
+
+class WalletHistorySource(Protocol):
+    """Histórico de transações de um endereço público (somente leitura)."""
+
+    async def signatures(
+        self, address: str, *, limit: int, before: str | None = None, until: str | None = None
+    ) -> list[SignatureInfo]: ...
+
+    async def wallet_transaction(
+        self, signature: str, wallet: str
+    ) -> WalletTransactionData | None: ...
