@@ -43,6 +43,20 @@ O sistema guarda só o hash Argon2, em `secrets/dashboard_password_hash`. Esquec
 - **Créditos da Helius:** contados pelo próprio coletor (`provider_usage`). O mês é o mês civil em UTC. A Helius renova os créditos no ciclo de cobrança, então confira também o painel da Helius.
 - **Lacunas:** as 30 mais recentes. As abertas aparecem destacadas.
 
+**Screener** (RF2; ADR 0010, 0012 e 0013)
+
+- **Tokens avaliados:** quantos tokens o screener avaliou ao menos uma vez. O gate da Fase 1 pede pelo menos 200 (`dashboard.screener_gate_min_tokens`).
+- **Aprovados ao menos uma vez:** o screener reavalia cada snapshot nas primeiras 2h, então um token pode ser aprovado num momento e reprovado depois. A coluna "Agora" mostra a última avaliação.
+- **Critérios na tabela:** ✓ passou, ✗ reprovou, ? sem dado (que também reprova), — o critério ainda não existia naquela avaliação. Passe o mouse para ver o valor medido e o limite.
+- **Versão em uso:** versão das regras mais um hash dos limites. Mudou um limite no `config.yaml`, a versão muda.
+- **Score do RugCheck:** quanto **maior**, mais risco.
+
+Revisão manual do gate da Fase 1:
+
+1. Clique em **Amostra para revisão (CSV)**. O link usa a semente 1; o mesmo link sempre sorteia os mesmos 20 aprovados e 20 nunca aprovados. Para outra amostra, use `/screener/sample.csv?seed=2`.
+2. Abra cada token pelos links (DexScreener e RugCheck) e preencha `veredito` (`acertou` ou `errou`) e `comentario`.
+3. Registre o resultado em `docs/revisoes/fase-1-screener.md` (modelo pronto) e anexe ao PR da fase.
+
 **Carteira de teste:** transações da carteira em `collector.test_wallet.address`, importadas pelo coletor a cada 5 minutos. Os valores em R$ usam a cotação do momento da importação.
 
 **P&L** (Simulado ou Real)
