@@ -52,6 +52,7 @@ services:
       - db_owner_password
       - db_collector_password
       - db_dashboard_password
+      - db_screener_password
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./docker/postgres/initdb.d:/docker-entrypoint-initdb.d:ro
@@ -146,6 +147,31 @@ services:
       retries: 3
       start_period: 15s
 
+  # Screener (RF2; ADR 0010 e ADR 0012): avalia os tokens jovens e grava em
+  # screener_results. Precisa de internet só para o RugCheck (sem chave).
+  # Banco que já existia antes do papel: docs/runbooks/papeis-do-banco.md.
+  screener:
+    <<: [*hardening, *app]
+    command: ["botsolana.screener"]
+    environment:
+      <<: *app-env
+      BOTSOLANA_DB_USER: botsolana_screener
+      BOTSOLANA_DB_PASSWORD_SECRET: db_screener_password
+    secrets:
+      - db_screener_password
+    networks:
+      - backend
+      - egress
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-m", "botsolana.core.health", "screener"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
 networks:
   backend:
     internal: true
@@ -171,6 +197,8 @@ secrets:
     file: ./secrets/db_collector_password
   db_dashboard_password:
     file: ./secrets/db_dashboard_password
+  db_screener_password:
+    file: ./secrets/db_screener_password
   helius_api_key:
     file: ./secrets/helius_api_key
   dashboard_password_hash:

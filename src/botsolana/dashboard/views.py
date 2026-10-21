@@ -31,7 +31,7 @@ from botsolana.dashboard.status import (
     service_state,
 )
 
-EXPECTED_SERVICES = ("collector",)
+EXPECTED_SERVICES = ("collector", "screener")
 COLLECTOR = "collector"
 HELIUS = "helius"
 ACTIVITY_HOURS = 48

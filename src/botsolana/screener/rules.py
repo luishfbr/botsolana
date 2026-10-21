@@ -21,6 +21,8 @@ from botsolana.core.config import ScreenerConfig
 # Mude quando a lógica de algum critério mudar (os limites já entram no hash).
 RULES_VERSION = "1"
 _CONFIG_HASH_CHARS = 8
+# Parâmetros operacionais: não mudam o resultado das regras.
+_NOT_IN_VERSION = frozenset({"tick_seconds"})
 
 
 class Outcome(StrEnum):
@@ -130,6 +132,8 @@ def evaluate(data: ScreenerInput, config: ScreenerConfig) -> Evaluation:
 
 def screener_version(config: ScreenerConfig) -> str:
     """Versão das regras + hash dos limites (ex.: `1+3f2a9c1b`)."""
-    limits = json.dumps(config.model_dump(mode="json"), sort_keys=True)
+    limits = json.dumps(
+        config.model_dump(mode="json", exclude=set(_NOT_IN_VERSION)), sort_keys=True
+    )
     digest = hashlib.sha256(limits.encode()).hexdigest()[:_CONFIG_HASH_CHARS]
     return f"{RULES_VERSION}+{digest}"

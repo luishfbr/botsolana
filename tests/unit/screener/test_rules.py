@@ -118,6 +118,8 @@ def test_version_changes_with_the_thresholds() -> None:
     assert screener_version(CONFIG) == version
     stricter = CONFIG.model_copy(update={"max_top10_pct": Decimal("20")})
     assert screener_version(stricter) != version
+    slower = CONFIG.model_copy(update={"tick_seconds": 30})
+    assert screener_version(slower) == version  # operacional: não muda a versão
 
 
 @pytest.mark.parametrize(

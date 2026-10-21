@@ -422,6 +422,8 @@ class ScreenerConfig(_Frozen):
     max_creator_pct: StrictDecimal
     max_insider_pct: StrictDecimal
     max_insider_networks: int = Field(ge=0)
+    # Operacional, não critério: fica fora da screener_version.
+    tick_seconds: int = Field(ge=1, le=60)
 
     @model_validator(mode="after")
     def _ranges(self) -> Self:

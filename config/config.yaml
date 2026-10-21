@@ -40,6 +40,7 @@ screener:
   max_creator_pct: "5"             # RF2.5: % do supply com o criador
   max_insider_pct: "10"            # RF2.6: soma dos maiores holders marcados como insider pelo RugCheck
   max_insider_networks: 0          # RF2.6: qualquer rede de insiders reprova
+  tick_seconds: 15                 # Procura snapshots novos a cada 15 s (o coletor grava 1/min)
 
 collector:
   # RF1.3: frequência maior no início da vida do token.
