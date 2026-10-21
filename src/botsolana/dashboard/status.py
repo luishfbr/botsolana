@@ -6,6 +6,7 @@ Gate da Fase 0 ("coletor rodando 72h seguidas com lacunas registradas"):
   continua rodando e coletando dados de mercado;
 - qualquer outra lacuna zera, e uma lacuna de falha aberta mantém a contagem em zero;
 - batimento parado também zera: o coletor pode ter caído sem registrar nada ainda.
+- falha on-chain de um token só (provedor respondendo) não é lacuna e não zera (ADR 0009).
 """
 
 from __future__ import annotations
