@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import csv
 import io
+import random
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from enum import StrEnum
 from typing import Any
 
 from botsolana.collector.windows import active_window
@@ -19,6 +22,8 @@ from botsolana.dashboard.pnl import TradeResult, closed_results_brl, trade_resul
 from botsolana.dashboard.queries import (
     DashboardReader,
     GapOverview,
+    ScreenerEvaluation,
+    ScreenerTokenRow,
     TokenCounts,
     UsageDay,
     WalletTxRow,
@@ -30,6 +35,7 @@ from botsolana.dashboard.status import (
     gate_progress,
     service_state,
 )
+from botsolana.screener.rules import Criterion, Outcome, screener_version
 
 EXPECTED_SERVICES = ("collector", "screener")
 COLLECTOR = "collector"
@@ -288,3 +294,208 @@ def trades_csv(results: Sequence[TradeResult]) -> str:
 
 async def pnl_csv(reader: DashboardReader, mode: TradeMode) -> str:
     return trades_csv([trade_result(t) for t in await reader.trades(mode)])
+
+
+# ---------------------------------------------------------------- screener (RF2; gate da Fase 1)
+
+SCREENER_ROWS = 300
+SCREENER_HISTORY = 200
+CRITERION_LABELS: dict[Criterion, str] = {
+    Criterion.MINT_AUTHORITY: "Mint authority",
+    Criterion.FREEZE_AUTHORITY: "Freeze authority",
+    Criterion.LIQUIDITY: "Liquidez",
+    Criterion.TOP10: "Top 10",
+    Criterion.CREATOR: "Criador",
+    Criterion.INSIDER_PCT: "Insiders",
+    Criterion.INSIDER_NETWORKS: "Redes de insiders",
+    Criterion.EXTENSIONS: "Extensões",
+}
+
+
+class ScreenerFilter(StrEnum):
+    ALL = "all"
+    APPROVED = "approved"  # aprovado ao menos uma vez
+    REJECTED = "rejected"  # nunca aprovado
+
+
+@dataclass(frozen=True, slots=True)
+class CriterionCell:
+    label: str
+    outcome: str | None  # None: avaliação anterior ao critério existir
+    value: str | None
+    limit: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class ScreenerRow:
+    token: ScreenerTokenRow
+    cells: tuple[CriterionCell, ...]
+
+    @property
+    def ever_approved(self) -> bool:
+        return self.token.approvals > 0
+
+    @property
+    def blocking(self) -> list[str]:
+        return [c.label for c in self.cells if c.outcome not in (Outcome.PASS.value, None)]
+
+
+@dataclass(frozen=True, slots=True)
+class ScreenerView:
+    version: str
+    tokens: int
+    evaluations: int
+    approved_tokens: int
+    gate_min_tokens: int
+    sample_size: int
+    reasons: list[tuple[str, int]]
+    rows: list[ScreenerRow]
+    shown: int
+    filter: ScreenerFilter
+    labels: tuple[str, ...]
+
+    @property
+    def approval_pct(self) -> Decimal | None:
+        if not self.tokens:
+            return None
+        return Decimal(self.approved_tokens) * 100 / Decimal(self.tokens)
+
+    @property
+    def gate_pct(self) -> Decimal:
+        return min(Decimal(100), Decimal(self.tokens) * 100 / Decimal(self.gate_min_tokens))
+
+
+@dataclass(frozen=True, slots=True)
+class ScreenerTokenView:
+    token: ScreenerTokenRow
+    history: list[tuple[ScreenerEvaluation, tuple[CriterionCell, ...]]]
+    ranking: dict[str, Any]
+
+
+def criterion_cells(criteria: dict[str, Any]) -> tuple[CriterionCell, ...]:
+    cells = []
+    for criterion, label in CRITERION_LABELS.items():
+        result = criteria.get(criterion.value)
+        if not isinstance(result, dict):
+            cells.append(CriterionCell(label, None, None, None))
+            continue
+        cells.append(
+            CriterionCell(label, result.get("outcome"), result.get("value"), result.get("limit"))
+        )
+    return tuple(cells)
+
+
+def rejection_reasons(rows: Sequence[ScreenerRow]) -> list[tuple[str, int]]:
+    """Critérios que impediram a aprovação na última avaliação de cada token."""
+    counter: Counter[str] = Counter()
+    for row in rows:
+        if not row.token.last_approved:
+            counter.update(row.blocking)
+    return counter.most_common()
+
+
+async def screener(
+    reader: DashboardReader, config: AppConfig, view_filter: ScreenerFilter
+) -> ScreenerView:
+    tokens = await reader.screener_tokens()
+    rows = [ScreenerRow(t, criterion_cells(t.last_criteria)) for t in tokens]
+    if view_filter is ScreenerFilter.APPROVED:
+        filtered = [r for r in rows if r.ever_approved]
+    elif view_filter is ScreenerFilter.REJECTED:
+        filtered = [r for r in rows if not r.ever_approved]
+    else:
+        filtered = rows
+    return ScreenerView(
+        version=screener_version(config.screener),
+        tokens=len(rows),
+        evaluations=sum(t.evaluations for t in tokens),
+        approved_tokens=sum(1 for r in rows if r.ever_approved),
+        gate_min_tokens=config.dashboard.screener_gate_min_tokens,
+        sample_size=config.dashboard.screener_review_sample,
+        reasons=rejection_reasons(rows),
+        rows=filtered[:SCREENER_ROWS],
+        shown=len(filtered),
+        filter=view_filter,
+        labels=tuple(CRITERION_LABELS.values()),
+    )
+
+
+async def screener_token(reader: DashboardReader, mint: str) -> ScreenerTokenView | None:
+    token = next((t for t in await reader.screener_tokens() if t.mint == mint), None)
+    if token is None:
+        return None
+    history = await reader.screener_history(mint, SCREENER_HISTORY)
+    ranking = token.last_criteria.get("ranking")
+    return ScreenerTokenView(
+        token=token,
+        history=[(e, criterion_cells(e.criteria)) for e in history],
+        ranking=ranking if isinstance(ranking, dict) else {},
+    )
+
+
+def review_sample(
+    tokens: Sequence[ScreenerTokenRow], size: int, seed: int
+) -> list[tuple[str, ScreenerTokenRow]]:
+    """Sorteio reproduzível: `size` aprovados (ao menos uma vez) e `size` nunca aprovados."""
+    # Amostra de revisão, não criptografia: precisa ser reproduzível pela semente.
+    rng = random.Random(seed)  # noqa: S311  # nosec B311
+    ordered = sorted(tokens, key=lambda t: t.mint)
+    approved = [t for t in ordered if t.approvals > 0]
+    rejected = [t for t in ordered if t.approvals == 0]
+    sample = [("aprovado", t) for t in rng.sample(approved, min(size, len(approved)))]
+    sample += [("reprovado", t) for t in rng.sample(rejected, min(size, len(rejected)))]
+    return sample
+
+
+REVIEW_COLUMNS = (
+    "grupo",
+    "mint",
+    "simbolo",
+    "detectado_em_brasilia",
+    "primeira_aprovacao_brasilia",
+    "avaliacoes",
+    "aprovacoes",
+    "ultima_situacao",
+    "motivos_ultima_reprovacao",
+    "versao",
+    "dexscreener",
+    "rugcheck",
+    "veredito",  # preenchido pelo autor: acertou / errou
+    "comentario",
+)
+
+
+def _local(moment: datetime | None) -> str:
+    return "" if moment is None else to_local(moment).strftime("%d/%m/%Y %H:%M")
+
+
+def review_csv(sample: Sequence[tuple[str, ScreenerTokenRow]]) -> str:
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(REVIEW_COLUMNS)
+    for group, t in sample:
+        row = ScreenerRow(t, criterion_cells(t.last_criteria))
+        writer.writerow(
+            [
+                group,
+                t.mint,
+                _csv_safe(t.symbol),
+                _local(t.detected_at),
+                _local(t.first_approved_at),
+                t.evaluations,
+                t.approvals,
+                "aprovado" if t.last_approved else "reprovado",
+                "; ".join(row.blocking),
+                t.last_version,
+                f"https://dexscreener.com/solana/{t.mint}",
+                f"https://rugcheck.xyz/tokens/{t.mint}",
+                "",
+                "",
+            ]
+        )
+    return buffer.getvalue()
+
+
+async def screener_sample_csv(reader: DashboardReader, config: AppConfig, seed: int) -> str:
+    tokens = await reader.screener_tokens()
+    return review_csv(review_sample(tokens, config.dashboard.screener_review_sample, seed))

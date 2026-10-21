@@ -15,10 +15,10 @@ das rotas, e as dependências são funções locais de `create_app`.
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path as FilePath
 from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, Form, Query, Request, Response
+from fastapi import Depends, FastAPI, Form, HTTPException, Path, Query, Request, Response
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -41,7 +41,11 @@ from botsolana.dashboard.queries import DashboardReader
 
 log = get_logger(__name__)
 
-HERE = Path(__file__).resolve().parent
+HERE = FilePath(__file__).resolve().parent
+# Endereço base58 da Solana (32 a 44 caracteres), validado antes de chegar ao banco.
+MINT_PATTERN = r"^[1-9A-HJ-NP-Za-km-z]{32,44}$"
+# Semente padrão da amostra de revisão: o mesmo link sempre sorteia os mesmos tokens.
+DEFAULT_SAMPLE_SEED = 1
 SESSION_COOKIE = "botsolana_session"
 LOGIN_CSRF_COOKIE = "botsolana_login_csrf"
 CSRF_HEADER = "X-CSRF-Token"
@@ -268,6 +272,44 @@ def create_app(deps: DashboardDeps) -> FastAPI:
             media_type="text/csv; charset=utf-8",
             headers={
                 "Content-Disposition": f'attachment; filename="operacoes-{mode.value}-{stamp}.csv"'
+            },
+        )
+
+    @app.get("/screener", response_class=HTMLResponse)
+    async def screener(
+        request: Request,
+        session: Annotated[Session, Depends(current_session)],
+        view_filter: Annotated[views.ScreenerFilter, Query(alias="filter")] = (
+            views.ScreenerFilter.ALL
+        ),
+    ) -> Response:
+        view = await views.screener(deps.reader, deps.config, view_filter)
+        return page(request, "screener.html", session, view=view)
+
+    @app.get("/screener/token/{mint}", response_class=HTMLResponse)
+    async def screener_token(
+        request: Request,
+        session: Annotated[Session, Depends(current_session)],
+        mint: Annotated[str, Path(pattern=MINT_PATTERN)],
+    ) -> Response:
+        view = await views.screener_token(deps.reader, mint)
+        if view is None:
+            raise HTTPException(status_code=404)
+        return page(request, "screener_token.html", session, view=view)
+
+    @app.get("/screener/sample.csv")
+    async def screener_sample(
+        _session: Annotated[Session, Depends(current_session)],
+        seed: Annotated[int, Query(ge=0, le=2**31 - 1)] = DEFAULT_SAMPLE_SEED,
+    ) -> Response:
+        stamp = deps.clock.now().strftime("%Y%m%dT%H%M%SZ")
+        return Response(
+            await views.screener_sample_csv(deps.reader, deps.config, seed),
+            media_type="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition": (
+                    f'attachment; filename="revisao-screener-semente{seed}-{stamp}.csv"'
+                )
             },
         )
 

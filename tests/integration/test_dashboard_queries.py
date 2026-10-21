@@ -152,3 +152,46 @@ async def test_wallet_and_trade_queries(admin: AsyncEngine, reader: DatabaseRead
     assert await reader.trades(TradeMode.REAL) == []
     points = await reader.bankroll(TradeMode.PAPER)
     assert [p.balance_brl for p in points] == [Decimal("200.00")]
+
+
+async def test_screener_tokens_summarize_each_token(
+    reader: DatabaseReader, admin: AsyncEngine
+) -> None:
+    other = "So11111111111111111111111111111111111111112"
+    async with admin.begin() as conn:
+        for mint, detected in ((MINT, T0), (other, T0 + timedelta(minutes=5))):
+            await conn.execute(
+                text(
+                    "INSERT INTO botsolana.tokens (mint, symbol, decimals, detected_at, source)"
+                    " VALUES (:m, 'TK', 6, :d, 'test')"
+                ),
+                {"m": mint, "d": detected},
+            )
+        evaluations = [
+            (MINT, T0 + timedelta(minutes=1), False),
+            (MINT, T0 + timedelta(minutes=2), True),
+            (MINT, T0 + timedelta(minutes=3), False),
+            (other, T0 + timedelta(minutes=6), False),
+        ]
+        for mint, ts, approved in evaluations:
+            await conn.execute(
+                text(
+                    "INSERT INTO botsolana.screener_results"
+                    " (mint, ts, screener_version, criteria, approved)"
+                    " VALUES (:m, :ts, '1+x', CAST(:c AS jsonb), :a)"
+                ),
+                {"m": mint, "ts": ts, "c": f'{{"n": "{ts.minute}"}}', "a": approved},
+            )
+
+    rows = await reader.screener_tokens()
+
+    assert [r.mint for r in rows] == [other, MINT]  # mais recente primeiro
+    token = rows[1]
+    assert (token.evaluations, token.approvals) == (3, 1)
+    assert token.first_approved_at == T0 + timedelta(minutes=2)
+    assert (token.last_ts, token.last_approved) == (T0 + timedelta(minutes=3), False)
+    assert token.last_criteria == {"n": "3"}
+    assert rows[0].first_approved_at is None
+
+    history = await reader.screener_history(MINT, 2)
+    assert [(e.ts.minute, e.approved) for e in history] == [(3, False), (2, True)]

@@ -404,6 +404,9 @@ class DashboardConfig(_Frozen):
     gate_continuous_hours: int = Field(ge=1)
     paper_gate_min_trades: int = Field(ge=1)
     paper_gate_max_drawdown_pct: StrictDecimal
+    # Gate da Fase 1: tokens avaliados e tamanho da amostra de revisão manual (por grupo).
+    screener_gate_min_tokens: int = Field(ge=1)
+    screener_review_sample: int = Field(ge=1, le=100)
 
     @model_validator(mode="after")
     def _session_limits(self) -> Self:

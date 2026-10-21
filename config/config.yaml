@@ -163,3 +163,7 @@ dashboard:
   # Gate da Fase 2 (documento de requisitos), só exibido no painel; expectativa > 0 é fixa.
   paper_gate_min_trades: 50
   paper_gate_max_drawdown_pct: "30"
+  # Gate da Fase 1 (documento de requisitos): screener avaliou >= 200 tokens e o autor
+  # revisou uma amostra de aprovados e reprovados (20 de cada grupo).
+  screener_gate_min_tokens: 200
+  screener_review_sample: 20

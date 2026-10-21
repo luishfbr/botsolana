@@ -115,3 +115,11 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .checklist li::before { content: "○ "; color: var(--muted); }
 .checklist li.ok::before { content: "● "; color: var(--ok); }
 .notice { border-style: dashed; }
+
+/* Screener: uma coluna estreita por critério, com ✓ ✗ ? — */
+table.screener th.mark-col { font-size: 12px; white-space: nowrap; text-align: center; }
+table.screener td.mark-col { text-align: center; }
+.mark { font-weight: 700; }
+.mark.ok { color: var(--ok); }
+.mark.bad { color: var(--bad); }
+.mark.warn { color: var(--warn); }

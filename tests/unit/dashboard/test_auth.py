@@ -28,6 +28,8 @@ CONFIG = DashboardConfig(
     gate_continuous_hours=72,
     paper_gate_min_trades=50,
     paper_gate_max_drawdown_pct="30",  # type: ignore[arg-type]
+    screener_gate_min_tokens=200,
+    screener_review_sample=20,
 )
 
 

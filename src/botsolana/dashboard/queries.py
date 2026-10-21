@@ -79,6 +79,32 @@ class BankrollPoint:
     balance_brl: Decimal
 
 
+@dataclass(frozen=True, slots=True)
+class ScreenerTokenRow:
+    """Um token avaliado pelo screener: a última avaliação e o histórico resumido."""
+
+    mint: str
+    symbol: str | None
+    name: str | None
+    detected_at: datetime
+    evaluations: int
+    approvals: int
+    first_approved_at: datetime | None
+    last_ts: datetime
+    last_approved: bool
+    last_version: str
+    last_criteria: dict[str, Any]
+
+
+@dataclass(frozen=True, slots=True)
+class ScreenerEvaluation:
+    ts: datetime
+    snapshot_id: int | None
+    version: str
+    approved: bool
+    criteria: dict[str, Any]
+
+
 class DashboardReader(Protocol):
     async def heartbeats(self) -> list[Heartbeat]: ...
 
@@ -95,6 +121,10 @@ class DashboardReader(Protocol):
     async def trades(self, mode: TradeMode) -> list[TradeRow]: ...
 
     async def bankroll(self, mode: TradeMode) -> list[BankrollPoint]: ...
+
+    async def screener_tokens(self) -> list[ScreenerTokenRow]: ...
+
+    async def screener_history(self, mint: str, limit: int) -> list[ScreenerEvaluation]: ...
 
 
 def _gap(row: Any) -> Gap:
@@ -276,3 +306,83 @@ class DatabaseReader:
         return [
             BankrollPoint(r.ts, str(r.kind), r.balance_after_sol, r.balance_after_brl) for r in rows
         ]
+
+    async def screener_tokens(self) -> list[ScreenerTokenRow]:
+        """Todos os tokens avaliados, do mais recente para o mais antigo (RF2.7)."""
+        summary = (
+            select(
+                ScreenerResult.mint,
+                func.count().label("evaluations"),
+                func.count().filter(ScreenerResult.approved).label("approvals"),
+                func.min(ScreenerResult.ts).filter(ScreenerResult.approved).label("first_ok"),
+            )
+            .group_by(ScreenerResult.mint)
+            .subquery()
+        )
+        ranked = select(
+            ScreenerResult.mint,
+            ScreenerResult.ts,
+            ScreenerResult.approved,
+            ScreenerResult.screener_version,
+            ScreenerResult.criteria,
+            func.row_number()
+            .over(
+                partition_by=ScreenerResult.mint,
+                order_by=(ScreenerResult.ts.desc(), ScreenerResult.id.desc()),
+            )
+            .label("rank"),
+        ).subquery()
+        latest = select(ranked).where(ranked.c.rank == 1).subquery()
+        statement = (
+            select(
+                Token.mint,
+                Token.symbol,
+                Token.name,
+                Token.detected_at,
+                summary.c.evaluations,
+                summary.c.approvals,
+                summary.c.first_ok,
+                latest.c.ts,
+                latest.c.approved,
+                latest.c.screener_version,
+                latest.c.criteria,
+            )
+            .join(summary, summary.c.mint == Token.mint)
+            .join(latest, latest.c.mint == Token.mint)
+            .order_by(Token.detected_at.desc())
+        )
+        async with self._engine.connect() as conn:
+            rows = (await conn.execute(statement)).all()
+        return [
+            ScreenerTokenRow(
+                mint=r[0],
+                symbol=r[1],
+                name=r[2],
+                detected_at=r[3],
+                evaluations=int(r[4]),
+                approvals=int(r[5]),
+                first_approved_at=r[6],
+                last_ts=r[7],
+                last_approved=bool(r[8]),
+                last_version=r[9],
+                last_criteria=r[10],
+            )
+            for r in rows
+        ]
+
+    async def screener_history(self, mint: str, limit: int) -> list[ScreenerEvaluation]:
+        statement = (
+            select(
+                ScreenerResult.ts,
+                ScreenerResult.snapshot_id,
+                ScreenerResult.screener_version,
+                ScreenerResult.approved,
+                ScreenerResult.criteria,
+            )
+            .where(ScreenerResult.mint == mint)
+            .order_by(ScreenerResult.ts.desc(), ScreenerResult.id.desc())
+            .limit(limit)
+        )
+        async with self._engine.connect() as conn:
+            rows = (await conn.execute(statement)).all()
+        return [ScreenerEvaluation(r[0], r[1], r[2], bool(r[3]), r[4]) for r in rows]

@@ -19,6 +19,7 @@
     <nav>
       {% set current = request.url.path %}
       <a href="/operations" {% if current.startswith('/operations') %}aria-current="page"{% endif %}>Operação</a>
+      <a href="/screener" {% if current.startswith('/screener') %}aria-current="page"{% endif %}>Screener</a>
       <a href="/wallet" {% if current.startswith('/wallet') %}aria-current="page"{% endif %}>Carteira de teste</a>
       <a href="/pnl" {% if current.startswith('/pnl') %}aria-current="page"{% endif %}>P&amp;L</a>
     </nav>

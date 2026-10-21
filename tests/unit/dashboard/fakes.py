@@ -11,6 +11,8 @@ from botsolana.dashboard.queries import (
     BankrollPoint,
     GapOverview,
     HourlyActivity,
+    ScreenerEvaluation,
+    ScreenerTokenRow,
     TokenCounts,
     UsageDay,
     WalletTxRow,
@@ -38,6 +40,8 @@ class FakeReader:
     wallet_rows: list[WalletTxRow] = field(default_factory=list)
     trade_rows: list[TradeRow] = field(default_factory=list)
     bankroll_points: list[BankrollPoint] = field(default_factory=list)
+    screener_rows: list[ScreenerTokenRow] = field(default_factory=list)
+    screener_evaluations: dict[str, list[ScreenerEvaluation]] = field(default_factory=dict)
 
     async def heartbeats(self) -> list[Heartbeat]:
         return self.beats
@@ -62,3 +66,9 @@ class FakeReader:
 
     async def bankroll(self, mode: TradeMode) -> list[BankrollPoint]:
         return self.bankroll_points
+
+    async def screener_tokens(self) -> list[ScreenerTokenRow]:
+        return self.screener_rows
+
+    async def screener_history(self, mint: str, limit: int) -> list[ScreenerEvaluation]:
+        return self.screener_evaluations.get(mint, [])[:limit]
