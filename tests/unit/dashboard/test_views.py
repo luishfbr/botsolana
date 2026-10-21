@@ -25,7 +25,7 @@ async def test_operations_marks_missing_expected_service() -> None:
     assert view.window is not None  # janela de 21/10 a 27/10 do config.yaml
 
 
-async def test_operations_counts_helius_month_and_today() -> None:
+async def test_operations_counts_helius_cycle_and_today() -> None:
     reader = FakeReader(
         beats=[Heartbeat("collector", NOW, NOW - timedelta(hours=1), "0.0.1")],
         gap_overview=GapOverview(
@@ -33,13 +33,16 @@ async def test_operations_counts_helius_month_and_today() -> None:
         ),
         usage=[
             UsageDay(date(2026, 9, 30), 999, 9),
+            UsageDay(date(2026, 10, 19), 777, 7),  # ciclo anterior: renova no dia 20
+            UsageDay(date(2026, 10, 20), 20, 2),
             UsageDay(date(2026, 10, 23), 100, 10),
             UsageDay(date(2026, 10, 24), 50, 5),
         ],
     )
     view = await views.operations(reader, app_config(), NOW)
     assert view.services[0].state.value == "running"
-    assert view.helius.month_credits == 150
+    assert view.helius.cycle_start == date(2026, 10, 20)
+    assert view.helius.month_credits == 170
     assert view.helius.today is not None
     assert view.helius.today.credits == 50
 

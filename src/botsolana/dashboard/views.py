@@ -13,7 +13,7 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Any
 
-from botsolana.collector.windows import active_window
+from botsolana.collector.windows import active_window, billing_cycle
 from botsolana.core.clock import to_local
 from botsolana.core.config import AppConfig, CollectionWindow
 from botsolana.core.enums import TradeMode, TradeStatus
@@ -56,7 +56,8 @@ class ServiceView:
 @dataclass(frozen=True, slots=True)
 class HeliusView:
     today: UsageDay | None
-    month_credits: int
+    cycle_start: date
+    month_credits: int  # no ciclo de cobrança atual
     monthly_limit: int
     reserve_pct: Decimal
     days: list[UsageDay]
@@ -156,12 +157,15 @@ async def operations(reader: DashboardReader, config: AppConfig, now: datetime) 
     }
 
     today = now.astimezone(UTC).date()
-    usage = await reader.provider_usage(HELIUS, today - timedelta(days=USAGE_DAYS))
     helius_config = config.providers.helius
-    month_start = date(today.year, today.month, 1)
+    cycle_start = billing_cycle(now, helius_config.billing_cycle_day)[0].date()
+    usage = await reader.provider_usage(
+        HELIUS, min(today - timedelta(days=USAGE_DAYS), cycle_start)
+    )
     helius = HeliusView(
         today=next((u for u in usage if u.day == today), None),
-        month_credits=sum(u.credits for u in usage if u.day >= month_start),
+        cycle_start=cycle_start,
+        month_credits=sum(u.credits for u in usage if u.day >= cycle_start),
         monthly_limit=helius_config.monthly_credits,
         reserve_pct=helius_config.credit_reserve_pct,
         days=usage,

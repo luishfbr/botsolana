@@ -29,7 +29,7 @@ from typing import Any
 
 from botsolana.collector.gaps import GapTracker
 from botsolana.collector.repository import TrackedToken
-from botsolana.collector.windows import active_window, window_days_in_month
+from botsolana.collector.windows import active_window, window_days_in_cycle
 from botsolana.core.config import CollectionWindow, HeliusConfig, OnchainConfig
 from botsolana.core.logging import get_logger
 from botsolana.providers.base import MintInfo, OnchainSource, TokenAccountBalance
@@ -68,7 +68,7 @@ class CreditBudget:
         self._exhausted_logged = False
 
     def daily_budget(self, now: datetime) -> int:
-        days = window_days_in_month(self._windows, now)
+        days = window_days_in_cycle(self._windows, now, self._config.billing_cycle_day)
         if days == 0:
             return 0
         usable = Decimal(self._config.monthly_credits) * (1 - self._config.credit_reserve_pct / 100)

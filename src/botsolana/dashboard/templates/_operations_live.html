@@ -61,7 +61,7 @@
       <h2>Créditos da Helius</h2>
       <p>
         Hoje: <strong>{{ (view.helius.today.credits if view.helius.today else 0) | number }}</strong> ·
-        Mês (UTC): <strong>{{ view.helius.month_credits | number }}</strong> de {{ view.helius.monthly_limit | number }}
+        Ciclo desde {{ view.helius.cycle_start.strftime("%d/%m") }}: <strong>{{ view.helius.month_credits | number }}</strong> de {{ view.helius.monthly_limit | number }}
         ({{ view.helius.month_pct | pct }}; reserva de {{ view.helius.reserve_pct | pct(0) }})
       </p>
       {{ chart("usage-data", view.usage_chart, "bar", "Créditos da Helius por dia") }}

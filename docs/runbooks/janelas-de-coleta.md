@@ -19,8 +19,8 @@ O paper trading (Fase 2) não abre posições nas últimas 6h da janela.
 
    ```yaml
    windows:
-     - start: "2026-12-01T00:00:00Z"
-       end: "2026-12-08T00:00:00Z"
+     - start: "2026-12-21T00:00:00Z"
+       end: "2026-12-29T00:00:00Z"
    ```
 
 2. Regras validadas na inicialização: as janelas ficam em ordem, sem sobreposição, e cada uma dura mais que as 48h de corte da detecção.
@@ -30,10 +30,11 @@ O PC precisa ficar ligado durante toda a janela. Fora dela, se o PC estiver liga
 
 ## Orçamento de créditos
 
-- Orçamento diário = créditos do mês (1M) menos a reserva (10%), divididos pelos dias de janela do mês.
+- Orçamento diário = créditos do ciclo (1M) menos a reserva (10%), divididos pelos dias de janela **dentro do ciclo de cobrança**. O ciclo renova no dia `providers.helius.billing_cycle_day` (hoje 20; ADR 0018), e não no dia 1.
+- Uma janela por ciclo, começando um dia depois da renovação. Duas janelas no mesmo ciclo dividem os mesmos créditos.
 - Tokens com menos de 2h usam o orçamento inteiro. Os mais velhos só gastam até o ritmo do dia, para que a manhã não consuma o que os tokens novos vão precisar à tarde.
 - Quando o orçamento do dia acaba, aparece no log `helius_daily_budget_exhausted`. Tokens pulados por ritmo aparecem como `onchain_throttled`.
-- A Helius renova os créditos no ciclo de cobrança, não no dia 1. Uma janela que atravesse a renovação pode gastar menos do que o disponível. Isso não é um problema.
+- Uma janela que atravesse a renovação tem o orçamento dividido entre os dois ciclos.
 
 ### Custo real por token (revisão da estimativa do ADR 0006)
 

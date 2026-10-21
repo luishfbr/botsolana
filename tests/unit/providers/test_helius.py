@@ -30,6 +30,7 @@ API_KEY = "super-secret-key"
 CONFIG = HeliusConfig(
     rpc_url="https://rpc.example.test/",
     monthly_credits=1_000_000,
+    billing_cycle_day=1,
     credit_reserve_pct="10",  # type: ignore[arg-type]
     rpc_credits=1,
     das_credits=10,

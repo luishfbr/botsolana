@@ -58,14 +58,33 @@ def entries_allowed(
     return ensure_utc(now) < window.end - timedelta(hours=rules.stop_entries_before_end_hours)
 
 
-def window_days_in_month(windows: Sequence[CollectionWindow], moment: datetime) -> int:
-    """Dias de janela no mês UTC de `moment` (fração de dia conta como dia inteiro)."""
+def _add_month(year: int, month: int) -> tuple[int, int]:
+    return year + month // 12, month % 12 + 1
+
+
+def billing_cycle(moment: datetime, cycle_day: int) -> tuple[datetime, datetime]:
+    """Início e fim (UTC) do ciclo de cobrança da Helius que contém `moment` (ADR 0018).
+
+    Os créditos renovam no dia `cycle_day` de cada mês, não no dia 1. Com
+    `cycle_day` = 1, o ciclo é o mês do calendário.
+    """
     moment = ensure_utc(moment)
-    month_start = datetime(moment.year, moment.month, 1, tzinfo=UTC)
-    next_month = datetime(moment.year + moment.month // 12, moment.month % 12 + 1, 1, tzinfo=UTC)
+    year, month = moment.year, moment.month
+    if moment.day < cycle_day:
+        year, month = (year - 1, 12) if month == 1 else (year, month - 1)
+    start = datetime(year, month, cycle_day, tzinfo=UTC)
+    end = datetime(*_add_month(year, month), cycle_day, tzinfo=UTC)
+    return start, end
+
+
+def window_days_in_cycle(
+    windows: Sequence[CollectionWindow], moment: datetime, cycle_day: int
+) -> int:
+    """Dias de janela no ciclo de cobrança de `moment` (fração de dia conta como dia inteiro)."""
+    cycle_start, cycle_end = billing_cycle(moment, cycle_day)
     total = timedelta(0)
     for window in windows:
-        overlap = min(window.end, next_month) - max(window.start, month_start)
+        overlap = min(window.end, cycle_end) - max(window.start, cycle_start)
         if overlap > timedelta(0):
             total += overlap
     return math.ceil(total / timedelta(days=1))

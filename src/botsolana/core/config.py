@@ -339,7 +339,9 @@ class SolBrlConfig(_Frozen):
 
 class HeliusConfig(_Frozen):
     rpc_url: str
-    monthly_credits: int = Field(ge=1)
+    monthly_credits: int = Field(ge=1)  # créditos por ciclo de cobrança
+    # Dia em que os créditos renovam (ADR 0018). Até 28, para existir em todo mês.
+    billing_cycle_day: int = Field(ge=1, le=28)
     credit_reserve_pct: StrictDecimal
     rpc_credits: int = Field(ge=0)
     das_credits: int = Field(ge=0)
