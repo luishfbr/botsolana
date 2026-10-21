@@ -142,6 +142,26 @@ async def test_detector_stores_each_new_token_once(
     assert sorted(m[0] for m in mints) == sorted([MINT_A, MINT_B])
 
 
+async def test_detector_skips_ignored_mints(repo: CollectorRepository, admin: AsyncEngine) -> None:
+    events = [MigrationEvent(mint=MINT_A), MigrationEvent(mint=MINT_B)]
+    detector = MigrationDetector(
+        FakeSource(events), repo, FrozenClock(T0), source_name="fake", ignored={MINT_B: "USDC"}
+    )
+    await detector.run()
+
+    async with admin.connect() as conn:
+        mints = (await conn.execute(text("SELECT mint FROM botsolana.tokens"))).all()
+    assert [m[0] for m in mints] == [MINT_A]
+
+
+async def test_alive_tokens_leaves_out_ignored_mints(repo: CollectorRepository) -> None:
+    for mint in (MINT_A, MINT_B):
+        await repo.insert_migrated_token(MigrationEvent(mint=mint), source="fake", detected_at=T0)
+
+    assert {t.mint for t in await repo.alive_tokens()} == {MINT_A, MINT_B}
+    assert [t.mint for t in await repo.alive_tokens([MINT_B])] == [MINT_A]
+
+
 async def test_heartbeat_upserts_one_row_per_service(
     repo: CollectorRepository, admin: AsyncEngine
 ) -> None:

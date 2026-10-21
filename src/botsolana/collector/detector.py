@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 
 from botsolana.collector.gaps import GapTracker
 from botsolana.collector.repository import CollectorRepository
@@ -26,14 +26,20 @@ class MigrationDetector:
         clock: Clock,
         *,
         source_name: str,
+        ignored: Mapping[str, str] | None = None,
     ) -> None:
         self._source = source
         self._repo = repository
         self._clock = clock
         self._source_name = source_name
+        self._ignored = ignored or {}
 
     async def run(self) -> None:
         async for event in self._source.events():
+            if (reason := self._ignored.get(event.mint)) is not None:
+                # Não é memecoin (ex.: pool pump-amm de USDC); ADR 0009.
+                log.info("token_ignored", mint=event.mint, reason=reason, pool=event.pool)
+                continue
             inserted = await self._repo.insert_migrated_token(
                 event, source=self._source_name, detected_at=self._clock.now()
             )

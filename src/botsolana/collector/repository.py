@@ -6,7 +6,7 @@ transação aberta enquanto espera a rede.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
@@ -209,8 +209,12 @@ class CollectorRepository:
 
     # ---------------------------------------------------------------- snapshots (RF1.2)
 
-    async def alive_tokens(self) -> list[TrackedToken]:
-        """Tokens ainda vivos, com o estado da coleta de cada um (usa o índice mint+ts)."""
+    async def alive_tokens(self, ignored: Collection[str] = ()) -> list[TrackedToken]:
+        """Tokens ainda vivos, com o estado da coleta de cada um (usa o índice mint+ts).
+
+        `ignored`: mints que não são memecoins (ADR 0009); ficam no banco, mas não são
+        mais acompanhados.
+        """
 
         def per_token(column: Any, *conditions: Any) -> Any:
             return (
@@ -228,6 +232,8 @@ class CollectorRepository:
             per_token(func.count(), TokenSnapshot.holders.is_not(None)),
             Token.pool_address,
         ).where(Token.dead_at.is_(None))
+        if ignored:
+            statement = statement.where(Token.mint.not_in(list(ignored)))
         async with self._engine.connect() as conn:
             rows = (await conn.execute(statement)).all()
         return [

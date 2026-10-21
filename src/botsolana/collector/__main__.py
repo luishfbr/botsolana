@@ -82,7 +82,13 @@ async def run() -> None:
 
         stream = PumpPortalMigrationStream(providers.pumpportal, detector_gaps)
         detector = WindowedDetector(
-            MigrationDetector(stream, repository, clock, source_name=SOURCE_NAME),
+            MigrationDetector(
+                stream,
+                repository,
+                clock,
+                source_name=SOURCE_NAME,
+                ignored=collector.ignored_mints,
+            ),
             detector_gaps,
             clock,
             collector.windows,

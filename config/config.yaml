@@ -71,6 +71,13 @@ collector:
       "5Q544fKrFoe6tsEbD7S8EmxGTJYAKtTVhAW5Q5pge4j1": "pool Raydium AMM v4"
       "GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL": "pool Raydium CPMM"
 
+  # Mints que chegam pelo stream de migrações mas não são memecoins (ADR 0009).
+  # Não são gravados; os que já estão no banco deixam de ser acompanhados (não são apagados).
+  ignored_mints:
+    "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v": "USDC"
+    "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB": "USDT"
+    "So11111111111111111111111111111111111111112": "wSOL"
+
   # Carteira de teste (gate da Fase 0; ADR 0008): importada pelo endereço PÚBLICO,
   # sempre, inclusive fora da janela. Nunca coloque aqui uma chave privada.
   # Custo: 1 crédito por consulta + 1 por transação nova (~300 créditos/dia).

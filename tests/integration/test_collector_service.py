@@ -20,7 +20,7 @@ from botsolana.core.secrets import SECRETS_DIR_ENV
 from botsolana.db.session import DATABASE_URL_ENV
 from botsolana.providers.base import ConnectionListener, MigrationEvent
 
-MINT = "So11111111111111111111111111111111111111112"
+MINT = "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R"
 ROOT = Path(__file__).resolve().parents[2]
 
 

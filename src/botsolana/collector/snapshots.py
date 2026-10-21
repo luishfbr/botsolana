@@ -86,7 +86,7 @@ class SnapshotScheduler:
     async def tick(self) -> int:
         """Executa um ciclo e devolve quantos snapshots foram gravados."""
         now = self._now()
-        alive = await self._repo.alive_tokens()
+        alive = await self._repo.alive_tokens(self._config.ignored_mints.keys())
         onchain = self._onchain
         due_tokens = [
             t

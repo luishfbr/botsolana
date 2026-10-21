@@ -23,8 +23,8 @@ from botsolana.providers.http import ProviderError
 
 T0 = datetime(2026, 10, 12, 15, 0, tzinfo=UTC)
 ALIVE = "7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr"
-RUGGED = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
-UNLISTED = "So11111111111111111111111111111111111111112"
+RUGGED = "9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin"
+UNLISTED = "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R"
 POOL = "8sLbNZoA1cfnvMJLPfp98ZLAnFSYCFApfJKMbiXNLwxj"
 CONFIG = load_config(Path(__file__).resolve().parents[2] / "config" / "config.yaml").collector
 TRUNCATE = text(

@@ -243,6 +243,9 @@ class CollectorConfig(_Frozen):
     window_rules: WindowRulesConfig
     onchain: OnchainConfig
     test_wallet: WatchedWalletConfig
+    # Mints que não são memecoins e chegam pelo stream de migrações (ex.: pool pump-amm
+    # de USDC): nunca são gravados nem acompanhados (ADR 0009).
+    ignored_mints: dict[SolanaAddress, str] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def _schedule_increasing(self) -> Self:
