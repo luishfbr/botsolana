@@ -142,7 +142,11 @@ class TokenSnapshot(Base):
     mint: Mapped[str] = mapped_column(Address, ForeignKey(Token.mint, ondelete="RESTRICT"))
     ts: Mapped[datetime]
     price_sol: Mapped[Decimal | None] = mapped_column(Price)
+    # Liquidez do provedor convertida para SOL: inclui o próprio token (ADR 0016).
     liquidity_sol: Mapped[Decimal | None] = mapped_column(SolAmount)
+    pool_sol: Mapped[Decimal | None] = mapped_column(
+        SolAmount, comment="SOL no pool: lado cotado do par (RF2.3; ADR 0016)"
+    )
     market_cap_sol: Mapped[Decimal | None] = mapped_column(SolAmount)
     volume_5m_sol: Mapped[Decimal | None] = mapped_column(SolAmount)
     volume_1h_sol: Mapped[Decimal | None] = mapped_column(SolAmount)
@@ -161,6 +165,7 @@ class TokenSnapshot(Base):
         CheckConstraint(
             "liquidity_sol IS NULL OR liquidity_sol >= 0", name="liquidity_non_negative"
         ),
+        CheckConstraint("pool_sol IS NULL OR pool_sol >= 0", name="pool_sol_non_negative"),
         CheckConstraint("holders IS NULL OR holders >= 0", name="holders_non_negative"),
         CheckConstraint(
             "top10_pct_adjusted IS NULL OR top10_pct_adjusted BETWEEN 0 AND 100",

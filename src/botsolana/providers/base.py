@@ -51,7 +51,10 @@ class MarketSnapshot(BaseModel):
     name: str | None = Field(default=None, max_length=200)
     symbol: str | None = Field(default=None, max_length=50)
     price_sol: Decimal | None
+    # Liquidez do provedor: soma o próprio token ao preço do pool, então não
+    # cai quando o token morre. O filtro usa `pool_sol` (ADR 0016).
     liquidity_sol: Decimal | None
+    pool_sol: Decimal | None = Field(description="SOL de fato no pool (lado cotado do par)")
     market_cap_sol: Decimal | None
     volume_5m_sol: Decimal | None
     volume_1h_sol: Decimal | None

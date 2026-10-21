@@ -15,7 +15,13 @@ POOL_B = "58oQChx4yWmvKdwLLZzBi4ChoCc2fqCUWBkwMihLYQo2"
 USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
 
 
-def _pair(pool: str, liquidity_usd: str, quote: str = WSOL_MINT, **over: Any) -> dict[str, Any]:
+def _pair(
+    pool: str,
+    liquidity_usd: str,
+    quote: str = WSOL_MINT,
+    pool_sol: str | None = None,
+    **over: Any,
+) -> dict[str, Any]:
     data: dict[str, Any] = {
         "chainId": "solana",
         "dexId": "pumpswap",
@@ -24,7 +30,11 @@ def _pair(pool: str, liquidity_usd: str, quote: str = WSOL_MINT, **over: Any) ->
         "quoteToken": {"address": quote, "symbol": "SOL"},
         "priceNative": "0.0000020",
         "priceUsd": "0.0003000",  # => 1 SOL = 150 USD
-        "liquidity": {"usd": Decimal(liquidity_usd)},
+        "liquidity": {
+            "usd": Decimal(liquidity_usd),
+            # Por padrão, pool equilibrado: metade do valor em SOL (1 SOL = 150 USD).
+            "quote": Decimal(pool_sol) if pool_sol else Decimal(liquidity_usd) / 300,
+        },
         "volume": {"m5": Decimal("150"), "h1": Decimal("1500"), "h24": Decimal("15000")},
         "marketCap": Decimal("300000"),
     }
@@ -36,6 +46,7 @@ def test_converts_usd_values_to_sol_with_pair_rate() -> None:
     snap = select_pairs([_pair(POOL_A, "30000")], [MINT])[MINT]
     assert snap.price_sol == Decimal("0.0000020")
     assert snap.liquidity_sol == Decimal("200")
+    assert snap.pool_sol == Decimal("100")
     assert snap.market_cap_sol == Decimal("2000")
     assert (snap.volume_5m_sol, snap.volume_1h_sol, snap.volume_24h_sol) == (
         Decimal(1),
@@ -55,6 +66,28 @@ def test_picks_deepest_sol_pair_and_ignores_others() -> None:
     ]
     snap = select_pairs(raw, [MINT])[MINT]
     assert snap.pair_address == POOL_B
+
+
+def test_dead_token_shows_provider_liquidity_but_almost_no_sol() -> None:
+    """Caso real (Gemini, 21/10): ~US$ 1.900 de "liquidez" e 0,27 SOL no pool."""
+    snap = select_pairs([_pair(POOL_A, "1916.8", pool_sol="0.2676")], [MINT])[MINT]
+    assert snap.liquidity_sol is not None
+    assert snap.liquidity_sol > 10
+    assert snap.pool_sol == Decimal("0.2676")
+
+
+def test_pair_choice_follows_sol_in_the_pool() -> None:
+    raw = [
+        _pair(POOL_A, "90000", pool_sol="0.5"),  # liquidez inflada pelo próprio token
+        _pair(POOL_B, "30000", pool_sol="100"),
+    ]
+    assert select_pairs(raw, [MINT])[MINT].pair_address == POOL_B
+
+
+def test_missing_quote_gives_none_pool_sol() -> None:
+    pair = _pair(POOL_A, "3000")
+    pair["liquidity"] = {"usd": Decimal("3000")}
+    assert select_pairs([pair], [MINT])[MINT].pool_sol is None
 
 
 def test_unrequested_tokens_and_bad_payloads() -> None:

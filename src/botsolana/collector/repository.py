@@ -315,6 +315,7 @@ class CollectorRepository:
                     "ts": ts,
                     "price_sol": snap.price_sol if snap else None,
                     "liquidity_sol": snap.liquidity_sol if snap else None,
+                    "pool_sol": snap.pool_sol if snap else None,
                     "market_cap_sol": snap.market_cap_sol if snap else None,
                     "volume_5m_sol": snap.volume_5m_sol if snap else None,
                     "volume_1h_sol": snap.volume_1h_sol if snap else None,

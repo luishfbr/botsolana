@@ -5,7 +5,13 @@ Endpoint: GET {base}/tokens/v1/solana/{mint1,mint2,...}  (até 30 tokens)
 A API devolve valores em USD (liquidez, volume, market cap). Como o sistema grava
 em SOL, a conversão usa a taxa implícita do próprio par: SOL/USD = priceUsd / priceNative,
 válida porque só aceitamos pares cotados em SOL (wSOL). Pares em outras moedas
-são ignorados, e o token com mais de um par usa o de maior liquidez.
+são ignorados.
+
+`liquidity.usd` soma os dois lados do pool, com o token valendo o preço do
+próprio pool: num token morto, quase todo o supply está no pool e a "liquidez"
+fica perto do market cap (~18 SOL), com menos de 1 SOL de verdade. Por isso
+gravamos também `liquidity.quote` (SOL no pool), e é ele que escolhe o par e
+alimenta o filtro do screener (ADR 0016).
 """
 
 from __future__ import annotations
@@ -38,6 +44,7 @@ class _Token(BaseModel):
 class _Liquidity(BaseModel):
     model_config = ConfigDict(extra="ignore")
     usd: Decimal | None = None
+    quote: Decimal | None = None  # quantidade do token cotado; aqui, SOL
 
 
 class _Volume(BaseModel):
@@ -85,6 +92,7 @@ def to_snapshot(pair: _Pair) -> MarketSnapshot:
         symbol=_truncate(pair.base_token.symbol, 50),
         price_sol=pair.price_native,
         liquidity_sol=_to_sol(liquidity_usd, sol_usd),
+        pool_sol=pair.liquidity.quote if pair.liquidity else None,
         market_cap_sol=_to_sol(pair.market_cap, sol_usd),
         volume_5m_sol=_to_sol(volume.m5, sol_usd),
         volume_1h_sol=_to_sol(volume.h1, sol_usd),
@@ -92,8 +100,13 @@ def to_snapshot(pair: _Pair) -> MarketSnapshot:
     )
 
 
+def _depth(snapshot: MarketSnapshot) -> tuple[Decimal, Decimal]:
+    """SOL no pool primeiro; a liquidez do provedor só desempata."""
+    return (snapshot.pool_sol or Decimal(0), snapshot.liquidity_sol or Decimal(0))
+
+
 def select_pairs(raw: object, requested: Sequence[str]) -> dict[str, MarketSnapshot]:
-    """Escolhe, para cada token pedido, o par em SOL de maior liquidez."""
+    """Escolhe, para cada token pedido, o par com mais SOL no pool."""
     if not isinstance(raw, list):
         log.warning("dexscreener_unexpected_payload", type=type(raw).__name__)
         return {}
@@ -117,7 +130,7 @@ def select_pairs(raw: object, requested: Sequence[str]) -> dict[str, MarketSnaps
             log.warning("dexscreener_invalid_snapshot", mint=mint)
             continue
         current = best.get(mint)
-        if current is None or (snapshot.liquidity_sol or 0) > (current.liquidity_sol or 0):
+        if current is None or _depth(snapshot) > _depth(current):
             best[mint] = snapshot
     return best
 

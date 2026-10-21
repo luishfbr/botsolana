@@ -53,6 +53,7 @@ class FakeMarket:
                 dex_id="pumpswap",
                 price_sol=Decimal("0.000002"),
                 liquidity_sol=Decimal(200),
+                pool_sol=Decimal(85),
                 market_cap_sol=Decimal(2000),
                 volume_5m_sol=None,
                 volume_1h_sol=None,

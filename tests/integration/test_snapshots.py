@@ -42,6 +42,7 @@ def _snap(mint: str, liquidity: str) -> MarketSnapshot:
         symbol="MEME",
         price_sol=Decimal("0.000002"),
         liquidity_sol=Decimal(liquidity),
+        pool_sol=Decimal(liquidity) / 2,
         market_cap_sol=Decimal(2000),
         volume_5m_sol=None,
         volume_1h_sol=None,
@@ -134,6 +135,9 @@ async def test_tick_writes_snapshots_marks_dead_and_fills_token_info(
     assert await _scalar(
         admin, "SELECT sol_brl_rate FROM botsolana.token_snapshots WHERE mint = :m", m=ALIVE
     ) == Decimal("850.00000000")
+    assert await _scalar(
+        admin, "SELECT pool_sol FROM botsolana.token_snapshots WHERE mint = :m", m=ALIVE
+    ) == Decimal(100)
     assert await _scalar(
         admin, "SELECT dead_at IS NOT NULL FROM botsolana.tokens WHERE mint = :m", m=RUGGED
     )
