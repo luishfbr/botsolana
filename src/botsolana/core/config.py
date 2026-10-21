@@ -413,11 +413,32 @@ class DashboardConfig(_Frozen):
         return self
 
 
+class ScreenerConfig(_Frozen):
+    """Critérios eliminatórios do screener (RF2; ADR 0010). Parâmetros de risco."""
+
+    max_age_minutes: int = Field(ge=1)
+    min_liquidity_sol: StrictDecimal
+    max_top10_pct: StrictDecimal
+    max_creator_pct: StrictDecimal
+    max_insider_pct: StrictDecimal
+    max_insider_networks: int = Field(ge=0)
+
+    @model_validator(mode="after")
+    def _ranges(self) -> Self:
+        if self.min_liquidity_sol <= 0:
+            raise ValueError("min_liquidity_sol deve ser positivo")
+        _percent(self.max_top10_pct, "max_top10_pct")
+        _percent(self.max_creator_pct, "max_creator_pct", allow_zero=True)
+        _percent(self.max_insider_pct, "max_insider_pct", allow_zero=True)
+        return self
+
+
 class AppConfig(_Frozen):
     schema_version: Literal[1]
     bankroll: BankrollConfig
     entry: EntryConfig
     exit: ExitConfig
+    screener: ScreenerConfig
     collector: CollectorConfig
     providers: ProvidersConfig
     fiscal: FiscalConfig

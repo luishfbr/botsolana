@@ -30,6 +30,17 @@ exit:                             # Hipóteses iniciais, calibradas no paper tra
   emergency_liquidity_drop_pct: "50.0"
   emergency_liquidity_window_minutes: 5   # "Janela curta" do documento (ADR 0003)
 
+screener:
+  # Critérios eliminatórios (RF2; ADR 0010). Hipóteses iniciais escolhidas pelo autor em
+  # 21/10/2026 a partir dos primeiros 73 tokens; calibradas com a revisão manual da Fase 1.
+  # Dado faltando nunca aprova: o critério fica "unknown" e o token é reprovado.
+  max_age_minutes: 120             # Reavalia a cada snapshot até 2h depois da migração
+  min_liquidity_sol: "10"          # RF2.3: mediana da amostra 18,6 SOL; entrada de 0,019 SOL ≈ 0,4% de impacto
+  max_top10_pct: "30"              # RF2.4: top 10 sem pool, queima e corretoras (mediana da amostra: 17%)
+  max_creator_pct: "5"             # RF2.5: % do supply com o criador
+  max_insider_pct: "10"            # RF2.6: soma dos maiores holders marcados como insider pelo RugCheck
+  max_insider_networks: 0          # RF2.6: qualquer rede de insiders reprova
+
 collector:
   # RF1.3: frequência maior no início da vida do token.
   # Cada faixa vale até `until_age_hours`. Depois da última, o token continua sendo
