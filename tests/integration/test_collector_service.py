@@ -59,6 +59,15 @@ class FakeHelius:
     async def holder_count(self, mint: str) -> None:
         return None
 
+    # Carteira de teste (ADR 0008): sem histórico.
+    async def signatures(
+        self, address: str, *, limit: int, before: str | None, until: str | None
+    ) -> list[Any]:
+        return []
+
+    async def wallet_transaction(self, signature: str, wallet: str) -> None:
+        return None
+
 
 def _config_with_open_window(tmp_path: Path) -> Path:
     """Config do repositório com uma janela de coleta cobrindo o momento atual."""
