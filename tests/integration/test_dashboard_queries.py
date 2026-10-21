@@ -169,22 +169,23 @@ async def test_screener_tokens_summarize_each_token(
                 {"m": mint, "d": detected},
             )
         evaluations = [
-            (MINT, T0 + timedelta(minutes=1), False),
-            (MINT, T0 + timedelta(minutes=2), True),
-            (MINT, T0 + timedelta(minutes=3), False),
-            (other, T0 + timedelta(minutes=6), False),
+            (MINT, T0 + timedelta(minutes=1), False, "1+x"),
+            (MINT, T0 + timedelta(minutes=2), True, "1+x"),
+            (MINT, T0 + timedelta(minutes=3), False, "1+x"),
+            (other, T0 + timedelta(minutes=6), False, "1+x"),
+            (MINT, T0 + timedelta(minutes=7), True, "2+y"),
         ]
-        for mint, ts, approved in evaluations:
+        for mint, ts, approved, version in evaluations:
             await conn.execute(
                 text(
                     "INSERT INTO botsolana.screener_results"
                     " (mint, ts, screener_version, criteria, approved)"
-                    " VALUES (:m, :ts, '1+x', CAST(:c AS jsonb), :a)"
+                    " VALUES (:m, :ts, :v, CAST(:c AS jsonb), :a)"
                 ),
-                {"m": mint, "ts": ts, "c": f'{{"n": "{ts.minute}"}}', "a": approved},
+                {"m": mint, "ts": ts, "v": version, "c": f'{{"n": "{ts.minute}"}}', "a": approved},
             )
 
-    rows = await reader.screener_tokens()
+    rows = await reader.screener_tokens("1+x")
 
     assert [r.mint for r in rows] == [other, MINT]  # mais recente primeiro
     token = rows[1]
@@ -194,8 +195,19 @@ async def test_screener_tokens_summarize_each_token(
     assert token.last_criteria == {"n": "3"}
     assert rows[0].first_approved_at is None
 
+    # Versão nova: só a avaliação dela; sem versão, todas.
+    (newer,) = await reader.screener_tokens("2+y")
+    assert (newer.mint, newer.evaluations, newer.approvals, newer.last_version) == (
+        MINT,
+        1,
+        1,
+        "2+y",
+    )
+    every = {r.mint: r for r in await reader.screener_tokens()}
+    assert (every[MINT].evaluations, every[MINT].last_version) == (4, "2+y")
+
     history = await reader.screener_history(MINT, 2)
-    assert [(e.ts.minute, e.approved) for e in history] == [(3, False), (2, True)]
+    assert [(e.ts.minute, e.approved) for e in history] == [(7, True), (3, False)]
 
 
 async def test_gaps_report_the_end_of_the_last_suspension(

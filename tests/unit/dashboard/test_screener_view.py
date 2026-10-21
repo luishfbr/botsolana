@@ -21,6 +21,7 @@ from tests.unit.dashboard.test_app import FAST, PASSWORD, _login
 from tests.unit.dashboard.test_auth import CONFIG
 
 NOW = datetime(2026, 10, 22, 12, 0, tzinfo=UTC)
+CURRENT = screener_version(app_config().screener)
 _B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 
 
@@ -46,7 +47,9 @@ def _criteria(**outcomes: str) -> dict[str, Any]:
     return data
 
 
-def _row(n: int, *, approvals: int, last_ok: bool, **outcomes: str) -> ScreenerTokenRow:
+def _row(
+    n: int, *, approvals: int, last_ok: bool, version: str = CURRENT, **outcomes: str
+) -> ScreenerTokenRow:
     return ScreenerTokenRow(
         mint=_mint(n),
         symbol=f"T{n}",
@@ -57,7 +60,7 @@ def _row(n: int, *, approvals: int, last_ok: bool, **outcomes: str) -> ScreenerT
         first_approved_at=NOW - timedelta(minutes=n) if approvals else None,
         last_ts=NOW,
         last_approved=last_ok,
-        last_version="1+abc",
+        last_version=version,
         last_criteria=_criteria(**outcomes),
     )
 
@@ -67,6 +70,7 @@ ROWS = [
     _row(2, approvals=2, last_ok=False, min_liquidity_sol="fail"),
     _row(3, approvals=0, last_ok=False, max_top10_pct="fail", min_liquidity_sol="fail"),
     _row(4, approvals=0, last_ok=False, max_creator_pct="unknown"),
+    _row(5, approvals=9, last_ok=True, version="1+old"),  # só versão anterior
 ]
 
 
@@ -76,8 +80,9 @@ async def test_summary_and_rejection_reasons() -> None:
     )
 
     assert (view.tokens, view.evaluations, view.approved_tokens) == (4, 40, 2)
+    assert view.other_version_tokens == 1
     assert view.approval_pct == 50
-    assert view.version == screener_version(app_config().screener)
+    assert view.version == CURRENT
     assert view.reasons == [("Liquidez", 2), ("Top 10", 1), ("Criador", 1)]
     assert view.gate_pct == 2  # 4 de 200
 
@@ -119,7 +124,14 @@ def test_review_sample_is_reproducible_and_balanced() -> None:
 
 
 def test_review_sample_with_few_tokens_takes_what_exists() -> None:
-    assert len(views.review_sample(ROWS, 20, seed=1)) == 4
+    assert len(views.review_sample(ROWS[:4], 20, seed=1)) == 4
+
+
+async def test_sample_csv_only_has_the_current_version() -> None:
+    text = await views.screener_sample_csv(FakeReader(screener_rows=ROWS), app_config(), 1)
+    lines = list(csv.DictReader(io.StringIO(text)))
+    assert len(lines) == 4
+    assert {line["versao"] for line in lines} == {CURRENT}
 
 
 def test_review_csv_has_empty_verdict_columns_and_is_csv_safe() -> None:

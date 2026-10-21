@@ -345,6 +345,8 @@ class ScreenerRow:
 class ScreenerView:
     version: str
     tokens: int
+    # Avaliados só por versões anteriores: não contam para o gate nem para a amostra.
+    other_version_tokens: int
     evaluations: int
     approved_tokens: int
     gate_min_tokens: int
@@ -398,7 +400,10 @@ def rejection_reasons(rows: Sequence[ScreenerRow]) -> list[tuple[str, int]]:
 async def screener(
     reader: DashboardReader, config: AppConfig, view_filter: ScreenerFilter
 ) -> ScreenerView:
-    tokens = await reader.screener_tokens()
+    version = screener_version(config.screener)
+    tokens = await reader.screener_tokens(version)
+    current = {t.mint for t in tokens}
+    older = sum(1 for t in await reader.screener_tokens() if t.mint not in current)
     rows = [ScreenerRow(t, criterion_cells(t.last_criteria)) for t in tokens]
     if view_filter is ScreenerFilter.APPROVED:
         filtered = [r for r in rows if r.ever_approved]
@@ -407,8 +412,9 @@ async def screener(
     else:
         filtered = rows
     return ScreenerView(
-        version=screener_version(config.screener),
+        version=version,
         tokens=len(rows),
+        other_version_tokens=older,
         evaluations=sum(t.evaluations for t in tokens),
         approved_tokens=sum(1 for r in rows if r.ever_approved),
         gate_min_tokens=config.dashboard.screener_gate_min_tokens,
@@ -498,5 +504,6 @@ def review_csv(sample: Sequence[tuple[str, ScreenerTokenRow]]) -> str:
 
 
 async def screener_sample_csv(reader: DashboardReader, config: AppConfig, seed: int) -> str:
-    tokens = await reader.screener_tokens()
+    """Amostra só da versão atual das regras: a revisão vale para o que está em uso."""
+    tokens = await reader.screener_tokens(screener_version(config.screener))
     return review_csv(review_sample(tokens, config.dashboard.screener_review_sample, seed))

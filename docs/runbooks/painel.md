@@ -50,6 +50,7 @@ O sistema guarda só o hash Argon2, em `secrets/dashboard_password_hash`. Esquec
 - **Aprovados ao menos uma vez:** o screener reavalia cada snapshot nas primeiras 2h, então um token pode ser aprovado num momento e reprovado depois. A coluna "Agora" mostra a última avaliação.
 - **Critérios na tabela:** ✓ passou, ✗ reprovou, ? sem dado (que também reprova), — o critério ainda não existia naquela avaliação. Passe o mouse para ver o valor medido e o limite.
 - **Versão em uso:** versão das regras mais um hash dos limites. Mudou um limite no `config.yaml`, a versão muda.
+- **Só a versão em uso conta:** a contagem de tokens, os aprovados, os motivos e a amostra usam só as avaliações da versão atual. Tokens avaliados só por versões anteriores aparecem numa nota, mas não contam para o gate. O histórico completo de cada token continua na página dele.
 - **Score do RugCheck:** quanto **maior**, mais risco.
 
 Revisão manual do gate da Fase 1:

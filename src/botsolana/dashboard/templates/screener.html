@@ -19,7 +19,7 @@
 </div>
 
 <div class="cards">
-  <article class="card"><h2>Tokens avaliados</h2><p class="big">{{ view.tokens | number }}</p><p class="muted">{{ view.evaluations | number }} avaliações</p></article>
+  <article class="card"><h2>Tokens avaliados</h2><p class="big">{{ view.tokens | number }}</p><p class="muted">{{ view.evaluations | number }} avaliações na versão em uso{% if view.other_version_tokens %}; {{ view.other_version_tokens | number }} tokens só de versões anteriores ficam de fora{% endif %}</p></article>
   <article class="card"><h2>Aprovados ao menos uma vez</h2><p class="big">{{ view.approved_tokens | number }}</p><p class="muted">{{ view.approval_pct | pct }} dos tokens</p></article>
   <article class="card"><h2>Versão em uso</h2><p class="big mono">{{ view.version }}</p><p class="muted">regras + hash dos limites</p></article>
 </div>

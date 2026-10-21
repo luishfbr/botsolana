@@ -7,7 +7,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Protocol
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, true
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from botsolana.collector.gaps import REASON_SUSPENDED
@@ -125,7 +125,7 @@ class DashboardReader(Protocol):
 
     async def bankroll(self, mode: TradeMode) -> list[BankrollPoint]: ...
 
-    async def screener_tokens(self) -> list[ScreenerTokenRow]: ...
+    async def screener_tokens(self, version: str | None = None) -> list[ScreenerTokenRow]: ...
 
     async def screener_history(self, mint: str, limit: int) -> list[ScreenerEvaluation]: ...
 
@@ -315,7 +315,9 @@ class DatabaseReader:
             BankrollPoint(r.ts, str(r.kind), r.balance_after_sol, r.balance_after_brl) for r in rows
         ]
 
-    async def screener_tokens(self) -> list[ScreenerTokenRow]:
+    async def screener_tokens(self, version: str | None = None) -> list[ScreenerTokenRow]:
+        """Resumo por token. Com `version`, só as avaliações dessa versão das regras."""
+        in_version = ScreenerResult.screener_version == version if version is not None else true()
         """Todos os tokens avaliados, do mais recente para o mais antigo (RF2.7)."""
         summary = (
             select(
@@ -324,22 +326,27 @@ class DatabaseReader:
                 func.count().filter(ScreenerResult.approved).label("approvals"),
                 func.min(ScreenerResult.ts).filter(ScreenerResult.approved).label("first_ok"),
             )
+            .where(in_version)
             .group_by(ScreenerResult.mint)
             .subquery()
         )
-        ranked = select(
-            ScreenerResult.mint,
-            ScreenerResult.ts,
-            ScreenerResult.approved,
-            ScreenerResult.screener_version,
-            ScreenerResult.criteria,
-            func.row_number()
-            .over(
-                partition_by=ScreenerResult.mint,
-                order_by=(ScreenerResult.ts.desc(), ScreenerResult.id.desc()),
+        ranked = (
+            select(
+                ScreenerResult.mint,
+                ScreenerResult.ts,
+                ScreenerResult.approved,
+                ScreenerResult.screener_version,
+                ScreenerResult.criteria,
+                func.row_number()
+                .over(
+                    partition_by=ScreenerResult.mint,
+                    order_by=(ScreenerResult.ts.desc(), ScreenerResult.id.desc()),
+                )
+                .label("rank"),
             )
-            .label("rank"),
-        ).subquery()
+            .where(in_version)
+            .subquery()
+        )
         latest = select(ranked).where(ranked.c.rank == 1).subquery()
         statement = (
             select(

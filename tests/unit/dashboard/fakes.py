@@ -67,8 +67,8 @@ class FakeReader:
     async def bankroll(self, mode: TradeMode) -> list[BankrollPoint]:
         return self.bankroll_points
 
-    async def screener_tokens(self) -> list[ScreenerTokenRow]:
-        return self.screener_rows
+    async def screener_tokens(self, version: str | None = None) -> list[ScreenerTokenRow]:
+        return [r for r in self.screener_rows if version is None or r.last_version == version]
 
     async def screener_history(self, mint: str, limit: int) -> list[ScreenerEvaluation]:
         return self.screener_evaluations.get(mint, [])[:limit]
