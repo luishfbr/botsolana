@@ -37,6 +37,6 @@ Registrada antes de ver os dados de teste, para não ser ajustada a eles:
 - **Entrada:** screener aprovou no snapshot, market cap ≥ 30 SOL, alta ≥ 25% nos últimos 5 min e volume de 5 min ≥ 10% do market cap.
 - **Saída:** stop −40%, metade em 1,3x com o resto protegido na entrada, e tudo vendido em 30 min.
 - **Dados de teste:** só tokens detectados a partir de 22/10/2026 00:00 UTC até o fim da detecção da janela (25/10 00:00 UTC). Depois de 24/10, a entrada também exige `pool_sol` ≥ 10 SOL (ADR 0016).
-- **Critério, proposto e a confirmar pelo autor:** ≥ 30 operações e retorno médio > +5% por operação depois de 3% de custo de ida e volta. Se falhar, H1 é descartada e não é reajustada nos mesmos dados.
+- **Critério, aceito pelo autor em 21/10:** ≥ 30 operações e retorno médio > +5% por operação depois de 3% de custo de ida e volta. Se falhar, H1 é descartada e não é reajustada nos mesmos dados.
 
 Mesmo aprovada, H1 é só uma candidata para a regra de entrada da Fase 2. Ela muda as regras de negócio (alvo e tempo de saída), então precisa de decisão do autor e de ADR.
