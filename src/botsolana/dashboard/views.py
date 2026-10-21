@@ -142,6 +142,7 @@ async def operations(reader: DashboardReader, config: AppConfig, now: datetime) 
         now,
         stale_after=stale,
         target_hours=dash.gate_continuous_hours,
+        suspended_until=gaps.last_suspension_end,
     )
 
     since = (now - timedelta(hours=ACTIVITY_HOURS)).replace(minute=0, second=0, microsecond=0)

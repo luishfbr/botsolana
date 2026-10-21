@@ -173,6 +173,19 @@ class CollectorRepository:
             result = await conn.execute(statement)
             return result.scalar_one_or_none() is not None
 
+    async def record_gap(
+        self, component: str, started_at: datetime, ended_at: datetime, reason: str
+    ) -> None:
+        """Grava uma lacuna já encerrada (ex.: PC suspenso, descoberto só ao acordar)."""
+        statement = insert(CollectorGap).values(
+            component=component,
+            started_at=ensure_utc(started_at),
+            ended_at=ensure_utc(ended_at),
+            reason=reason,
+        )
+        async with self._engine.begin() as conn:
+            await conn.execute(statement)
+
     async def close_gap(self, component: str, ended_at: datetime) -> bool:
         """Fecha a lacuna aberta do componente. Devolve `False` se não havia nenhuma."""
         statement = (

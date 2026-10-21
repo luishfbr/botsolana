@@ -40,6 +40,7 @@ O sistema guarda só o hash Argon2, em `secrets/dashboard_password_hash`. Esquec
   - Zera quando o coletor reinicia. Com o batimento parado, a contagem fica em zero e o motivo aparece embaixo da barra.
   - Lacunas de provedor (ex.: Helius sobrecarregada) e pausas planejadas **não** zeram. Confira a lista de lacunas antes de fechar o gate.
   - Durante o gate, suba serviços novos com `docker compose up -d --no-deps <serviço>`, para não recriar o coletor.
+  - O PC em repouso também zera (ADR 0015): o coletor grava uma lacuna "PC suspenso" ao acordar. Deixe o Mac na tomada e rode `caffeinate -dims` num terminal aberto, ou ative em Ajustes do Sistema → Bateria → Opções "Evitar repouso automático … quando conectado à energia".
 - **Créditos da Helius:** contados pelo próprio coletor (`provider_usage`). O mês é o mês civil em UTC. A Helius renova os créditos no ciclo de cobrança, então confira também o painel da Helius.
 - **Lacunas:** as 30 mais recentes. As abertas aparecem destacadas.
 

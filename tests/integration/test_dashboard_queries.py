@@ -12,6 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
+from botsolana.collector.gaps import REASON_SUSPENDED
 from botsolana.core.enums import ExitReason, FillSide, TradeMode, TradeStatus
 from botsolana.dashboard.queries import DatabaseReader
 
@@ -195,3 +196,25 @@ async def test_screener_tokens_summarize_each_token(
 
     history = await reader.screener_history(MINT, 2)
     assert [(e.ts.minute, e.approved) for e in history] == [(3, False), (2, True)]
+
+
+async def test_gaps_report_the_end_of_the_last_suspension(
+    reader: DatabaseReader, admin: AsyncEngine
+) -> None:
+    async with admin.begin() as conn:
+        for start, end, reason in (
+            (T0, T0 + timedelta(hours=2), REASON_SUSPENDED),
+            (T0 + timedelta(hours=3), T0 + timedelta(hours=3, minutes=1), "helius: -32603"),
+        ):
+            await conn.execute(
+                text(
+                    "INSERT INTO botsolana.collector_gaps (component, started_at, ended_at, reason)"
+                    " VALUES ('market_data', :s, :e, :r)"
+                ),
+                {"s": start, "e": end, "r": reason},
+            )
+
+    overview = await reader.gaps()
+
+    assert overview.last_suspension_end == T0 + timedelta(hours=2)
+    assert overview.last_failure_end == T0 + timedelta(hours=3, minutes=1)

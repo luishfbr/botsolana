@@ -10,6 +10,7 @@ from typing import Any, Protocol
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from botsolana.collector.gaps import REASON_SUSPENDED
 from botsolana.collector.windows import REASON_PLANNED_PAUSE
 from botsolana.core.enums import TradeMode
 from botsolana.dashboard.pnl import CostRow, FillRow, TradeRow
@@ -36,6 +37,8 @@ class GapOverview:
     open: tuple[Gap, ...]
     recent: tuple[Gap, ...]
     last_failure_end: datetime | None
+    # Fim da última suspensão do PC (ADR 0015): o gate de 72h recomeça daí.
+    last_suspension_end: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -157,14 +160,19 @@ class DatabaseReader:
         last_failure_end = select(func.max(CollectorGap.ended_at)).where(
             CollectorGap.reason != REASON_PLANNED_PAUSE
         )
+        last_suspension_end = select(func.max(CollectorGap.ended_at)).where(
+            CollectorGap.reason == REASON_SUSPENDED
+        )
         async with self._engine.connect() as conn:
             opened = (await conn.execute(open_gaps)).all()
             latest = (await conn.execute(recent)).all()
             last_end = (await conn.execute(last_failure_end)).scalar_one()
+            suspended_until = (await conn.execute(last_suspension_end)).scalar_one()
         return GapOverview(
             open=tuple(_gap(r) for r in opened),
             recent=tuple(_gap(r) for r in latest),
             last_failure_end=last_end,
+            last_suspension_end=suspended_until,
         )
 
     async def hourly_activity(self, since: datetime) -> list[HourlyActivity]:

@@ -13,7 +13,12 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from botsolana.collector.detector import MigrationDetector
-from botsolana.collector.gaps import REASON_SHUTDOWN, REASON_UNEXPECTED, GapTracker
+from botsolana.collector.gaps import (
+    REASON_SHUTDOWN,
+    REASON_SUSPENDED,
+    REASON_UNEXPECTED,
+    GapTracker,
+)
 from botsolana.collector.repository import CollectorRepository
 from botsolana.core.clock import FrozenClock
 from botsolana.providers.base import MigrationEvent, TokenDelta, WalletTransactionData
@@ -92,6 +97,17 @@ async def test_gap_open_close_cycle(repo: CollectorRepository, admin: AsyncEngin
     await tracker.on_connected()  # conectar de novo sem lacuna aberta não faz nada
 
     assert await _gaps(admin) == [(T0, T0 + timedelta(minutes=5), "OSError: refused")]
+
+
+async def test_record_gap_keeps_an_already_closed_gap(
+    repo: CollectorRepository, admin: AsyncEngine
+) -> None:
+    await repo.open_gap(COMPONENT, T0, "pumpportal: caiu")  # lacuna aberta não atrapalha
+    await repo.record_gap(COMPONENT, T0, T0 + timedelta(hours=2), REASON_SUSPENDED)
+    assert await _gaps(admin) == [
+        (T0, None, "pumpportal: caiu"),
+        (T0, T0 + timedelta(hours=2), REASON_SUSPENDED),
+    ]
 
 
 async def test_unexpected_stop_is_estimated_from_last_activity(

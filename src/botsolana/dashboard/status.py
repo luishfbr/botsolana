@@ -3,7 +3,8 @@
 Gate da Fase 0 ("coletor rodando 72h seguidas com lacunas registradas"; ADR 0014):
 - conta o tempo de pé do processo do coletor, desde o último início;
 - zera quando o coletor reinicia (inclusive depois de uma parada inesperada) ou
-  para de mandar batimento;
+  fica congelado com o PC em repouso (lacuna de suspensão; ADR 0015);
+- com o batimento atrasado, a contagem fica parada em zero;
 - lacunas de provedor (Helius, DexScreener, PumpPortal) e pausas planejadas NÃO
   zeram: ficam registradas e aparecem no painel, e contam no critério de dias
   sem falha da Fase 2.
@@ -79,8 +80,9 @@ def gate_progress(
     *,
     stale_after: timedelta,
     target_hours: int,
+    suspended_until: datetime | None = None,
 ) -> GateProgress:
-    """`beat`: batimento do coletor (o início do processo vem dele)."""
+    """`beat`: batimento do coletor; `suspended_until`: fim da última suspensão do PC."""
 
     def stopped(blocker: str) -> GateProgress:
         return GateProgress(target_hours, None, timedelta(0), blocker)
@@ -90,4 +92,6 @@ def gate_progress(
     if service_state(beat, now, stale_after) is ServiceState.STALE:
         return stopped("o coletor parou de mandar batimento")
     since = beat.started_at
+    if suspended_until is not None and suspended_until > since:
+        since = suspended_until
     return GateProgress(target_hours, since, max(timedelta(0), now - since), None)

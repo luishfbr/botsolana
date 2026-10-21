@@ -46,3 +46,15 @@ def test_stale_heartbeat_stops_the_count() -> None:
 
 def test_missing_heartbeat() -> None:
     assert _gate(None).blocker is not None
+
+
+def test_suspension_restarts_the_count_without_a_restart() -> None:
+    woke = NOW - timedelta(hours=2)
+    gate = gate_progress(BEAT, NOW, stale_after=STALE, target_hours=72, suspended_until=woke)
+    assert (gate.since, gate.continuous) == (woke, timedelta(hours=2))
+
+
+def test_suspension_before_the_last_start_is_irrelevant() -> None:
+    old = BEAT.started_at - timedelta(hours=1)
+    gate = gate_progress(BEAT, NOW, stale_after=STALE, target_hours=72, suspended_until=old)
+    assert gate.since == BEAT.started_at

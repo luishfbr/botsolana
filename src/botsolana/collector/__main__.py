@@ -6,7 +6,8 @@ Tarefas concorrentes:
   da janela, dados on-chain da Helius (holders e autoridades);
 - carteira de teste: transações lidas pelo endereço público, sempre (ADR 0008);
 - batimento para o healthcheck do container e no banco, com o uso dos
-  provedores, para o painel (ADR 0008).
+  provedores, para o painel (ADR 0008);
+- vigia de repouso: PC suspenso vira lacuna em todos os componentes (ADR 0015).
 Cada componente registra as próprias lacunas (RF1.5).
 
 Variáveis de ambiente: as de conexão ao banco (ver botsolana.db.session) e
@@ -20,19 +21,24 @@ import asyncio
 import os
 import signal
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from botsolana import __version__
 from botsolana.collector.detector import MigrationDetector, WindowedDetector
-from botsolana.collector.gaps import GapTracker
+from botsolana.collector.gaps import GapTracker, SuspendWatcher
 from botsolana.collector.onchain import CreditBudget, OnchainEnricher, estimate_spent
 from botsolana.collector.repository import CollectorRepository
 from botsolana.collector.snapshots import SnapshotScheduler
 from botsolana.collector.wallet import WatchedWalletImporter
 from botsolana.core.clock import SystemClock
 from botsolana.core.config import ConfigError, load_config
-from botsolana.core.health import health_file, write_heartbeats
+from botsolana.core.health import (
+    HEARTBEAT_SECONDS,
+    MAX_AGE_SECONDS,
+    health_file,
+    write_heartbeats,
+)
 from botsolana.core.heartbeat import ServiceIdentity, UsageMeter, write_db_heartbeats
 from botsolana.core.logging import configure_logging, get_logger
 from botsolana.core.secrets import SecretError, read_secret
@@ -131,6 +137,16 @@ async def run() -> None:
                     repository, clock, service, [UsageMeter(HELIUS_PROVIDER, helius)]
                 ),
                 name="db_heartbeat",
+            ),
+            asyncio.create_task(
+                SuspendWatcher(
+                    repository,
+                    clock,
+                    [g.component for g in all_gaps],
+                    interval=timedelta(seconds=HEARTBEAT_SECONDS),
+                    threshold=timedelta(seconds=MAX_AGE_SECONDS),
+                ).run(),
+                name="suspend_watcher",
             ),
             asyncio.create_task(stop.wait(), name="stop"),
         ]
