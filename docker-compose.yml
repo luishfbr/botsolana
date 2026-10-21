@@ -111,7 +111,7 @@ services:
       migrate:
         condition: service_completed_successfully
     healthcheck:
-      test: ["CMD", "python", "-m", "botsolana.collector.health"]
+      test: ["CMD", "python", "-m", "botsolana.core.health", "collector"]
       interval: 30s
       timeout: 5s
       retries: 3

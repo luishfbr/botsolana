@@ -5,8 +5,13 @@ from pathlib import Path
 
 import pytest
 
-from botsolana.collector.health import is_healthy, write_heartbeats
 from botsolana.core.clock import FrozenClock
+from botsolana.core.health import health_file, is_healthy, write_heartbeats
+
+
+def test_each_service_has_its_own_file() -> None:
+    assert health_file("collector") != health_file("screener")
+    assert health_file("screener").name == "botsolana-screener.health"
 
 
 def test_missing_file_is_unhealthy(tmp_path: Path) -> None:

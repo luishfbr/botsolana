@@ -4,13 +4,13 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 from sqlalchemy.exc import OperationalError
 
-from botsolana.collector.heartbeat import (
+from botsolana.core.clock import FrozenClock
+from botsolana.core.heartbeat import (
     ServiceIdentity,
     UsageMeter,
     beat_once,
     write_db_heartbeats,
 )
-from botsolana.core.clock import FrozenClock
 
 T0 = datetime(2026, 10, 20, 23, 59, 50, tzinfo=UTC)
 SERVICE = ServiceIdentity("collector", "0.0.1", started_at=T0)

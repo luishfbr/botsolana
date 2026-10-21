@@ -26,14 +26,14 @@ from pathlib import Path
 from botsolana import __version__
 from botsolana.collector.detector import MigrationDetector, WindowedDetector
 from botsolana.collector.gaps import GapTracker
-from botsolana.collector.health import HEALTH_FILE, write_heartbeats
-from botsolana.collector.heartbeat import ServiceIdentity, UsageMeter, write_db_heartbeats
 from botsolana.collector.onchain import CreditBudget, OnchainEnricher, estimate_spent
 from botsolana.collector.repository import CollectorRepository
 from botsolana.collector.snapshots import SnapshotScheduler
 from botsolana.collector.wallet import WatchedWalletImporter
 from botsolana.core.clock import SystemClock
 from botsolana.core.config import ConfigError, load_config
+from botsolana.core.health import health_file, write_heartbeats
+from botsolana.core.heartbeat import ServiceIdentity, UsageMeter, write_db_heartbeats
 from botsolana.core.logging import configure_logging, get_logger
 from botsolana.core.secrets import SecretError, read_secret
 from botsolana.db.session import create_engine
@@ -50,6 +50,7 @@ ONCHAIN_COMPONENT = "onchain_data"
 SERVICE_NAME = "collector"
 SOURCE_NAME = "pumpportal"
 MARKET_SOURCE_NAME = "dexscreener"
+HEALTH_FILE = health_file(SERVICE_NAME)
 
 log = get_logger("botsolana.collector")
 

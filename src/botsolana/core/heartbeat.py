@@ -1,4 +1,4 @@
-"""Batimento no banco e uso dos provedores, lidos pelo painel (ADR 0008).
+"""Batimento no banco e uso dos provedores, lidos pelo painel (ADR 0008 e ADR 0012).
 
 O arquivo de `health.py` continua servindo ao healthcheck do Docker; este
 módulo leva a mesma informação ao banco, que é o único canal entre serviços.
@@ -18,11 +18,11 @@ from typing import Protocol
 
 from sqlalchemy.exc import SQLAlchemyError
 
-from botsolana.collector.health import HEARTBEAT_SECONDS
 from botsolana.core.clock import Clock
+from botsolana.core.health import HEARTBEAT_SECONDS
 from botsolana.core.logging import get_logger
 
-log = get_logger("botsolana.collector.heartbeat")
+log = get_logger(__name__)
 
 
 class UsageCounter(Protocol):
@@ -98,7 +98,7 @@ async def write_db_heartbeats(
     meters: Sequence[UsageMeter],
     interval: float = HEARTBEAT_SECONDS,
 ) -> None:
-    """Laço do batimento. Falha de banco é registrada e não derruba o coletor."""
+    """Laço do batimento. Falha de banco é registrada e não derruba o serviço."""
     while True:
         try:
             await beat_once(store, clock, service, meters)
