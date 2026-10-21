@@ -15,6 +15,11 @@ RUGCHECK = CONFIG.providers.rugcheck
 # Relatório real do RugCheck (21/10/2026), só com dados públicos.
 FIXTURE = Path(__file__).parent / "fixtures" / "rugcheck_report.json"
 MINT = "Bi6xeA8XsAtD7Pg4saP5U5Ezw8eBDZRnHyL4dmpjpump"
+# Token-2022 com extensões perigosas, vindo de um pool pump-amm (reduzido aos campos lidos).
+FIXTURE_2022 = Path(__file__).parent / "fixtures" / "rugcheck_report_token2022.json"
+MINT_2022 = "PrekqLJvJ3qVdXmBGDiexvwUTF4rLFDa6HWS4HJbw9S"
+# Endereços públicos dos programas de token (não são segredos).
+PROGRAM_2022 = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
 CREATOR = "DZuwhWYJVVwDMbxxQrbqfZUFY86DFGVHmuoHvTex3Gt2"
 
 
@@ -39,6 +44,30 @@ def test_parses_real_report() -> None:
     assert report.risks[0].level == "danger"
     assert (report.launchpad, report.rugged, report.total_holders) == ("pump_fun", False, 129)
     assert (report.mint_authority, report.freeze_authority) == (None, None)
+
+
+def test_token_2022_report_reads_authorities_from_token_section() -> None:
+    raw = json.loads(FIXTURE_2022.read_text(encoding="utf-8"), parse_float=Decimal)
+    # No topo, estes campos trazem a conta (objeto), não o endereço.
+    assert isinstance(raw["mintAuthority"], dict)
+
+    report = parse_report(MINT_2022, raw)
+
+    assert report.mint_authority == raw["token"]["mintAuthority"]
+    assert report.freeze_authority == raw["token"]["freezeAuthority"]
+    assert report.token_program == PROGRAM_2022
+    assert {"permanentDelegate", "transferFeeConfig", "defaultAccountState"} <= set(
+        report.extensions
+    )
+    assert report.launchpad is None
+    assert "Permanent Control Enabled" in [r.name for r in report.risks]
+
+
+def test_pump_fun_token_2022_has_only_metadata_extensions() -> None:
+    # O pump.fun também cria tokens Token-2022, mas só com extensões de metadados.
+    report = parse_report(MINT, _raw())
+    assert report.token_program == PROGRAM_2022
+    assert report.extensions == ("metadataPointer", "tokenMetadata")
 
 
 def test_insider_pct_sums_only_insider_holders() -> None:

@@ -173,6 +173,8 @@ class TokenRiskReport(BaseModel):
     mint_authority: SolanaAddress | None
     freeze_authority: SolanaAddress | None
     total_holders: int | None = Field(ge=0)
+    token_program: SolanaAddress | None = None
+    extensions: tuple[str, ...] = Field(default=(), description="Extensões Token-2022 ativas")
 
     @property
     def creator_pct(self) -> Decimal | None:
