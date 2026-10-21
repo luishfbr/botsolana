@@ -1,4 +1,4 @@
-"""Critérios eliminatórios do screener (RF2.1 a RF2.6; ADR 0010). Funções puras.
+"""Critérios eliminatórios do screener (RF2.1 a RF2.6 e RF2.8; ADR 0010 e ADR 0013). Funções puras.
 
 - Cada critério devolve `pass`, `fail` ou `unknown`, com o valor medido e o limite.
 - O token só é aprovado com **todos** os critérios em `pass`: dado faltando nunca aprova.
@@ -40,6 +40,7 @@ class Criterion(StrEnum):
     CREATOR = "max_creator_pct"  # RF2.5
     INSIDER_PCT = "max_insider_pct"  # RF2.6
     INSIDER_NETWORKS = "max_insider_networks"  # RF2.6
+    EXTENSIONS = "allowed_token_extensions"  # RF2.8
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,6 +54,8 @@ class ScreenerInput:
     creator_pct: Decimal | None
     insider_pct: Decimal | None
     insider_networks: int | None
+    # Extensões Token-2022 ativas; () = nenhuma.
+    token_extensions: tuple[str, ...] | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,6 +106,17 @@ def _compare(
     return CriterionResult(criterion, outcome, str(value), str(limit))
 
 
+def _extensions(active: tuple[str, ...] | None, allowed: tuple[str, ...]) -> CriterionResult:
+    """Lista de permitidas: uma extensão desconhecida também reprova (ADR 0013)."""
+    limit = ",".join(allowed) or "nenhuma"
+    if active is None:
+        return CriterionResult(Criterion.EXTENSIONS, Outcome.UNKNOWN, None, limit)
+    blocked = sorted(set(active) - set(allowed))
+    if blocked:
+        return CriterionResult(Criterion.EXTENSIONS, Outcome.FAIL, ",".join(blocked), limit)
+    return CriterionResult(Criterion.EXTENSIONS, Outcome.PASS, ",".join(active) or "nenhuma", limit)
+
+
 def _at_least(value: Decimal | int, limit: Decimal | int) -> bool:
     return value >= limit
 
@@ -126,6 +140,7 @@ def evaluate(data: ScreenerInput, config: ScreenerConfig) -> Evaluation:
                 config.max_insider_networks,
                 _at_most,
             ),
+            _extensions(data.token_extensions, config.allowed_token_extensions),
         )
     )
 

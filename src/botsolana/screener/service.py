@@ -52,6 +52,7 @@ def screener_input(candidate: Candidate, report: TokenRiskReport | None) -> Scre
         creator_pct=report.creator_pct if report else None,
         insider_pct=report.insider_pct if report else None,
         insider_networks=report.insider_networks if report else None,
+        token_extensions=report.extensions if report else None,
     )
 
 

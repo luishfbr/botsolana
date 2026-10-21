@@ -422,6 +422,8 @@ class ScreenerConfig(_Frozen):
     max_creator_pct: StrictDecimal
     max_insider_pct: StrictDecimal
     max_insider_networks: int = Field(ge=0)
+    # RF2.8 (ADR 0013): extensões Token-2022 aceitas; qualquer outra reprova.
+    allowed_token_extensions: tuple[str, ...]
     # Operacional, não critério: fica fora da screener_version.
     tick_seconds: int = Field(ge=1, le=60)
 

@@ -26,6 +26,7 @@ GOOD = ScreenerInput(
     creator_pct=Decimal("0"),
     insider_pct=Decimal("0"),
     insider_networks=0,
+    token_extensions=("metadataPointer", "tokenMetadata"),
 )
 
 
@@ -41,6 +42,7 @@ def test_config_holds_the_thresholds_chosen_by_the_author() -> None:
     assert CONFIG.max_creator_pct == Decimal("5")
     assert CONFIG.max_insider_pct == Decimal("10")
     assert CONFIG.max_insider_networks == 0
+    assert CONFIG.allowed_token_extensions == ("metadataPointer", "tokenMetadata")
 
 
 def test_token_meeting_every_criterion_is_approved() -> None:
@@ -60,6 +62,8 @@ def test_token_meeting_every_criterion_is_approved() -> None:
         ({"creator_pct": Decimal("5.01")}, Criterion.CREATOR),
         ({"insider_pct": Decimal("10.5")}, Criterion.INSIDER_PCT),
         ({"insider_networks": 1}, Criterion.INSIDER_NETWORKS),
+        ({"token_extensions": ("metadataPointer", "permanentDelegate")}, Criterion.EXTENSIONS),
+        ({"token_extensions": ("someFutureExtension",)}, Criterion.EXTENSIONS),
     ],
 )
 def test_each_criterion_alone_rejects(change: dict[str, Any], criterion: Criterion) -> None:
@@ -78,6 +82,7 @@ def test_each_criterion_alone_rejects(change: dict[str, Any], criterion: Criteri
         ("creator_pct", Criterion.CREATOR),
         ("insider_pct", Criterion.INSIDER_PCT),
         ("insider_networks", Criterion.INSIDER_NETWORKS),
+        ("token_extensions", Criterion.EXTENSIONS),
     ],
 )
 def test_missing_data_never_approves(field: str, criterion: Criterion) -> None:
@@ -97,6 +102,20 @@ def test_missing_data_never_approves(field: str, criterion: Criterion) -> None:
 )
 def test_value_exactly_at_the_limit_passes(change: dict[str, Any], criterion: Criterion) -> None:
     assert _outcome(replace(GOOD, **change), criterion) is Outcome.PASS
+
+
+def test_token_without_extensions_passes() -> None:
+    assert _outcome(replace(GOOD, token_extensions=()), Criterion.EXTENSIONS) is Outcome.PASS
+
+
+def test_blocked_extensions_are_listed() -> None:
+    data = replace(GOOD, token_extensions=("transferHook", "metadataPointer", "permanentDelegate"))
+    criteria = evaluate(data, CONFIG).as_json()
+    assert criteria["allowed_token_extensions"] == {
+        "outcome": "fail",
+        "value": "permanentDelegate,transferHook",
+        "limit": "metadataPointer,tokenMetadata",
+    }
 
 
 def test_criteria_json_keeps_value_and_limit() -> None:

@@ -12,7 +12,7 @@ from botsolana.core.config import load_config
 from botsolana.providers.base import TokenRisk, TokenRiskReport
 from botsolana.providers.http import ProviderError, ProviderResponseError
 from botsolana.screener.repository import Assessment, Candidate, ScreenerRepository
-from botsolana.screener.rules import screener_version
+from botsolana.screener.rules import evaluate, screener_version
 from botsolana.screener.service import Screener, ranking_data, screener_input
 
 CONFIG = load_config(Path(__file__).resolve().parents[3] / "config" / "config.yaml").screener
@@ -52,6 +52,7 @@ def _report(mint: str = MINT, **over: Any) -> TokenRiskReport:
         "mint_authority": None,
         "freeze_authority": None,
         "total_holders": 150,
+        "extensions": ("metadataPointer", "tokenMetadata"),
     }
     data.update(over)
     return TokenRiskReport(**data)
@@ -130,7 +131,12 @@ async def test_rugcheck_failure_rejects_with_unknown_and_keeps_going(error: Exce
 
     failed, ok = repo.saved
     assert not failed.approved
-    for criterion in ("max_creator_pct", "max_insider_pct", "max_insider_networks"):
+    for criterion in (
+        "max_creator_pct",
+        "max_insider_pct",
+        "max_insider_networks",
+        "allowed_token_extensions",
+    ):
         assert failed.criteria[criterion]["outcome"] == "unknown"
     assert failed.criteria["min_liquidity_sol"]["outcome"] == "pass"
     assert failed.criteria["ranking"]["rugcheck_score"] is None
@@ -145,6 +151,12 @@ def test_authorities_not_checked_yet_are_unknown() -> None:
 def test_active_authority_is_not_revoked() -> None:
     data = screener_input(replace(GOOD, freeze_authority=CREATOR), _report())
     assert (data.mint_authority_revoked, data.freeze_authority_revoked) == (True, False)
+
+
+def test_dangerous_extension_from_report_rejects() -> None:
+    data = screener_input(GOOD, _report(extensions=("permanentDelegate", "tokenMetadata")))
+    assert data.token_extensions == ("permanentDelegate", "tokenMetadata")
+    assert not evaluate(data, CONFIG).approved
 
 
 def test_creator_pct_uses_supply_from_the_report() -> None:
