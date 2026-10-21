@@ -36,6 +36,21 @@ PUMPFUN_TOKEN_DECIMALS = 6
 PUMPFUN_PLATFORM = "pump.fun"
 
 
+def _json_safe(value: Any) -> Any:
+    """Troca `Decimal` por texto para gravar em JSONB sem perder casas decimais.
+
+    O cliente HTTP lê números com casas como `Decimal` (dinheiro nunca em float),
+    e o driver do JSONB não sabe serializá-los.
+    """
+    if isinstance(value, Decimal):
+        return str(value)
+    if isinstance(value, dict):
+        return {k: _json_safe(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_json_safe(v) for v in value]
+    return value
+
+
 @dataclass(frozen=True, slots=True)
 class TrackedToken:
     mint: str
@@ -148,7 +163,7 @@ class CollectorRepository:
                 sol_brl_rate=sol_brl_rate,
                 sol_delta_brl=sol_to_brl(tx.sol_delta, sol_brl_rate),
                 fee_brl=sol_to_brl(tx.fee_sol, sol_brl_rate),
-                raw=tx.raw,
+                raw=_json_safe(tx.raw),
             )
             .on_conflict_do_nothing(index_elements=[WalletTransaction.signature])
             .returning(WalletTransaction.id)

@@ -246,3 +246,21 @@ async def test_wallet_transactions_are_saved_once_with_brl(
     assert row.sol_delta_brl == Decimal("-8.50")
     assert row.fee_brl == Decimal("0.00")
     assert row.token_deltas == [{"mint": MINT_B, "delta": "1.5"}]
+
+
+async def test_wallet_raw_with_decimals_is_saved(
+    repo: CollectorRepository, admin: AsyncEngine
+) -> None:
+    # Swaps trazem `uiAmount` com casas decimais; o cliente HTTP lê como Decimal.
+    raw = {"meta": {"postTokenBalances": [{"uiTokenAmount": {"uiAmount": Decimal("1234.5678")}}]}}
+    tx = _wallet_tx("6" * 87 + "A", 3).model_copy(update={"raw": raw})
+
+    assert await repo.save_wallet_transaction(MINT_A, tx, sol_brl_rate=Decimal(850))
+    async with admin.connect() as conn:
+        saved = (
+            await conn.execute(
+                text("SELECT raw FROM botsolana.wallet_transactions WHERE signature = :s"),
+                {"s": tx.signature},
+            )
+        ).scalar_one()
+    assert saved["meta"]["postTokenBalances"][0]["uiTokenAmount"]["uiAmount"] == "1234.5678"
