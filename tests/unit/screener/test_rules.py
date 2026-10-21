@@ -21,7 +21,7 @@ CONFIG = load_config(Path(__file__).resolve().parents[3] / "config" / "config.ya
 GOOD = ScreenerInput(
     mint_authority_revoked=True,
     freeze_authority_revoked=True,
-    liquidity_sol=Decimal("25"),
+    pool_sol=Decimal("25"),
     top10_pct_adjusted=Decimal("12.5"),
     creator_pct=Decimal("0"),
     insider_pct=Decimal("0"),
@@ -57,7 +57,7 @@ def test_token_meeting_every_criterion_is_approved() -> None:
     [
         ({"mint_authority_revoked": False}, Criterion.MINT_AUTHORITY),
         ({"freeze_authority_revoked": False}, Criterion.FREEZE_AUTHORITY),
-        ({"liquidity_sol": Decimal("9.999")}, Criterion.LIQUIDITY),
+        ({"pool_sol": Decimal("9.999")}, Criterion.LIQUIDITY),
         ({"top10_pct_adjusted": Decimal("30.0001")}, Criterion.TOP10),
         ({"creator_pct": Decimal("5.01")}, Criterion.CREATOR),
         ({"insider_pct": Decimal("10.5")}, Criterion.INSIDER_PCT),
@@ -77,7 +77,7 @@ def test_each_criterion_alone_rejects(change: dict[str, Any], criterion: Criteri
     [
         ("mint_authority_revoked", Criterion.MINT_AUTHORITY),
         ("freeze_authority_revoked", Criterion.FREEZE_AUTHORITY),
-        ("liquidity_sol", Criterion.LIQUIDITY),
+        ("pool_sol", Criterion.LIQUIDITY),
         ("top10_pct_adjusted", Criterion.TOP10),
         ("creator_pct", Criterion.CREATOR),
         ("insider_pct", Criterion.INSIDER_PCT),
@@ -94,7 +94,7 @@ def test_missing_data_never_approves(field: str, criterion: Criterion) -> None:
 @pytest.mark.parametrize(
     ("change", "criterion"),
     [
-        ({"liquidity_sol": Decimal("10")}, Criterion.LIQUIDITY),
+        ({"pool_sol": Decimal("10")}, Criterion.LIQUIDITY),
         ({"top10_pct_adjusted": Decimal("30")}, Criterion.TOP10),
         ({"creator_pct": Decimal("5")}, Criterion.CREATOR),
         ({"insider_pct": Decimal("10")}, Criterion.INSIDER_PCT),

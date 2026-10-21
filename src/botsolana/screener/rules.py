@@ -19,7 +19,7 @@ from typing import Any
 from botsolana.core.config import ScreenerConfig
 
 # Mude quando a lógica de algum critério mudar (os limites já entram no hash).
-RULES_VERSION = "1"
+RULES_VERSION = "2"  # 2: liquidez = SOL no pool (ADR 0016)
 _CONFIG_HASH_CHARS = 8
 # Parâmetros operacionais: não mudam o resultado das regras.
 _NOT_IN_VERSION = frozenset({"tick_seconds"})
@@ -49,7 +49,7 @@ class ScreenerInput:
 
     mint_authority_revoked: bool | None
     freeze_authority_revoked: bool | None
-    liquidity_sol: Decimal | None
+    pool_sol: Decimal | None  # SOL de fato no pool, não a liquidez do provedor (ADR 0016)
     top10_pct_adjusted: Decimal | None
     creator_pct: Decimal | None
     insider_pct: Decimal | None
@@ -130,7 +130,7 @@ def evaluate(data: ScreenerInput, config: ScreenerConfig) -> Evaluation:
         (
             _revoked(Criterion.MINT_AUTHORITY, data.mint_authority_revoked),
             _revoked(Criterion.FREEZE_AUTHORITY, data.freeze_authority_revoked),
-            _compare(Criterion.LIQUIDITY, data.liquidity_sol, config.min_liquidity_sol, _at_least),
+            _compare(Criterion.LIQUIDITY, data.pool_sol, config.min_liquidity_sol, _at_least),
             _compare(Criterion.TOP10, data.top10_pct_adjusted, config.max_top10_pct, _at_most),
             _compare(Criterion.CREATOR, data.creator_pct, config.max_creator_pct, _at_most),
             _compare(Criterion.INSIDER_PCT, data.insider_pct, config.max_insider_pct, _at_most),

@@ -35,7 +35,7 @@ screener:
   # 21/10/2026 a partir dos primeiros 73 tokens; calibradas com a revisão manual da Fase 1.
   # Dado faltando nunca aprova: o critério fica "unknown" e o token é reprovado.
   max_age_minutes: 120             # Reavalia a cada snapshot até 2h depois da migração
-  min_liquidity_sol: "10"          # RF2.3: mediana da amostra 18,6 SOL; entrada de 0,019 SOL ≈ 0,4% de impacto
+  min_liquidity_sol: "10"          # RF2.3: SOL de fato no pool (ADR 0016); entrada de 0,019 SOL ≈ 0,2% de impacto
   max_top10_pct: "30"              # RF2.4: top 10 sem pool, queima e corretoras (mediana da amostra: 17%)
   max_creator_pct: "5"             # RF2.5: % do supply com o criador
   max_insider_pct: "10"            # RF2.6: soma dos maiores holders marcados como insider pelo RugCheck

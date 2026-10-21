@@ -31,7 +31,7 @@ class Candidate:
     freeze_authority: str | None
     snapshot_id: int
     snapshot_ts: datetime
-    liquidity_sol: Decimal | None
+    pool_sol: Decimal | None
     top10_pct_adjusted: Decimal | None
     holders: int | None
     volume_5m_sol: Decimal | None
@@ -78,7 +78,7 @@ class ScreenerRepository:
                 Token.freeze_authority,
                 TokenSnapshot.id,
                 TokenSnapshot.ts,
-                TokenSnapshot.liquidity_sol,
+                TokenSnapshot.pool_sol,
                 TokenSnapshot.top10_pct_adjusted,
                 TokenSnapshot.holders,
                 TokenSnapshot.volume_5m_sol,
@@ -102,7 +102,7 @@ class ScreenerRepository:
                 freeze_authority=r[4],
                 snapshot_id=r[5],
                 snapshot_ts=ensure_utc(r[6]),
-                liquidity_sol=r[7],
+                pool_sol=r[7],
                 top10_pct_adjusted=r[8],
                 holders=r[9],
                 volume_5m_sol=r[10],

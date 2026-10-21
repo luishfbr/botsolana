@@ -29,7 +29,7 @@ GOOD = Candidate(
     freeze_authority=None,
     snapshot_id=10,
     snapshot_ts=NOW - timedelta(seconds=20),
-    liquidity_sol=Decimal("20"),
+    pool_sol=Decimal("20"),
     top10_pct_adjusted=Decimal("15"),
     holders=150,
     volume_5m_sol=Decimal("2"),
@@ -207,7 +207,7 @@ def test_ranking_keeps_raw_values() -> None:
 
 
 def test_ranking_without_liquidity_or_report() -> None:
-    ranking = ranking_data(replace(GOOD, liquidity_sol=Decimal(0)), None, NOW)
+    ranking = ranking_data(replace(GOOD, pool_sol=Decimal(0)), None, NOW)
     assert ranking["volume_1h_per_liquidity"] is None
     assert (ranking["rugcheck_score"], ranking["rugcheck_risks"]) == (None, [])
 

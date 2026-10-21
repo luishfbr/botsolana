@@ -47,7 +47,7 @@ def screener_input(candidate: Candidate, report: TokenRiskReport | None) -> Scre
     return ScreenerInput(
         mint_authority_revoked=_revoked(candidate, candidate.mint_authority),
         freeze_authority_revoked=_revoked(candidate, candidate.freeze_authority),
-        liquidity_sol=candidate.liquidity_sol,
+        pool_sol=candidate.pool_sol,
         top10_pct_adjusted=candidate.top10_pct_adjusted,
         creator_pct=report.creator_pct if report else None,
         insider_pct=report.insider_pct if report else None,
@@ -70,8 +70,8 @@ def ranking_data(
     return {
         "age_minutes": max(age, 0),
         "holders": candidate.holders,
-        "volume_5m_per_liquidity": _per_liquidity(candidate.volume_5m_sol, candidate.liquidity_sol),
-        "volume_1h_per_liquidity": _per_liquidity(candidate.volume_1h_sol, candidate.liquidity_sol),
+        "volume_5m_per_liquidity": _per_liquidity(candidate.volume_5m_sol, candidate.pool_sol),
+        "volume_1h_per_liquidity": _per_liquidity(candidate.volume_1h_sol, candidate.pool_sol),
         "rugcheck_score": None
         if report is None or report.score_normalised is None
         else str(report.score_normalised),

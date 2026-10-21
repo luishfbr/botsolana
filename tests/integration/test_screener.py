@@ -75,18 +75,18 @@ async def _token(admin: AsyncEngine, mint: str, age: timedelta, *, dead: bool = 
 
 
 async def _snapshot(admin: AsyncEngine, mint: str, ago: timedelta, **values: Any) -> int:
-    data = {"liquidity_sol": Decimal("20"), "top10_pct_adjusted": Decimal("15"), **values}
+    data = {"pool_sol": Decimal("20"), "top10_pct_adjusted": Decimal("15"), **values}
     async with admin.begin() as conn:
         result = await conn.execute(
             text(
-                "INSERT INTO botsolana.token_snapshots (mint, ts, source, liquidity_sol,"
+                "INSERT INTO botsolana.token_snapshots (mint, ts, source, pool_sol,"
                 " top10_pct_adjusted, holders) VALUES (:m, :ts, 'test', :liq, :top, 100)"
                 " RETURNING id"
             ),
             {
                 "m": mint,
                 "ts": NOW - ago,
-                "liq": data["liquidity_sol"],
+                "liq": data["pool_sol"],
                 "top": data["top10_pct_adjusted"],
             },
         )
@@ -99,7 +99,7 @@ async def test_candidates_are_the_latest_unassessed_snapshot_of_young_tokens(
 ) -> None:
     await _token(admin, YOUNG, timedelta(minutes=30))
     await _snapshot(admin, YOUNG, timedelta(minutes=2))
-    latest = await _snapshot(admin, YOUNG, timedelta(minutes=1), liquidity_sol=Decimal("25"))
+    latest = await _snapshot(admin, YOUNG, timedelta(minutes=1), pool_sol=Decimal("25"))
     await _token(admin, OLD, timedelta(hours=3))  # passou da idade máxima
     await _snapshot(admin, OLD, timedelta(minutes=1))
     await _token(admin, DEAD, timedelta(minutes=10), dead=True)
@@ -109,9 +109,7 @@ async def test_candidates_are_the_latest_unassessed_snapshot_of_young_tokens(
 
     found = await repo.candidates(NOW, timedelta(hours=2), ignored={USDC})
 
-    assert [(c.mint, c.snapshot_id, c.liquidity_sol) for c in found] == [
-        (YOUNG, latest, Decimal("25"))
-    ]
+    assert [(c.mint, c.snapshot_id, c.pool_sol) for c in found] == [(YOUNG, latest, Decimal("25"))]
     assert found[0].authorities_checked_at == NOW - timedelta(minutes=30)
 
 
@@ -144,7 +142,7 @@ async def test_tick_saves_assessment_once_per_snapshot(
     assert await screener.tick() == 0  # o mesmo snapshot não é avaliado de novo
     assert await repo.approved_before([YOUNG, OLD]) == {YOUNG}
 
-    second = await _snapshot(admin, YOUNG, timedelta(seconds=5), liquidity_sol=Decimal("1"))
+    second = await _snapshot(admin, YOUNG, timedelta(seconds=5), pool_sol=Decimal("1"))
     assert await screener.tick() == 1
 
     async with admin.connect() as conn:
