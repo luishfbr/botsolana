@@ -143,6 +143,34 @@ async def test_rugcheck_failure_rejects_with_unknown_and_keeps_going(error: Exce
     assert ok.approved
 
 
+async def test_each_assessment_is_saved_right_away_with_its_own_time() -> None:
+    times = iter([NOW, NOW + timedelta(seconds=40), NOW + timedelta(seconds=90)])
+    other = replace(GOOD, mint=MINT_2, snapshot_id=11)
+
+    class Repo(FakeRepo):
+        def __init__(self, candidates: list[Candidate]) -> None:
+            super().__init__(candidates)
+            self.saves: list[int] = []
+
+        async def save(self, assessments: Sequence[Assessment]) -> None:
+            self.saves.append(len(assessments))
+            await super().save(assessments)
+
+    repo = Repo([GOOD, other])
+    reports = FakeReports({MINT: _report(), MINT_2: _report(MINT_2)})
+    screener = Screener(
+        cast(ScreenerRepository, repo), reports, CONFIG, clock_now=lambda: next(times)
+    )
+
+    assert await screener.tick() == 2
+    assert repo.saves == [1, 1]
+    assert [a.ts for a in repo.saved] == [NOW + timedelta(seconds=40), NOW + timedelta(seconds=90)]
+    assert (
+        repo.saved[1].criteria["ranking"]["evaluated_at"]
+        == (NOW + timedelta(seconds=90)).isoformat()
+    )
+
+
 def test_authorities_not_checked_yet_are_unknown() -> None:
     data = screener_input(replace(GOOD, authorities_checked_at=None), _report())
     assert (data.mint_authority_revoked, data.freeze_authority_revoked) == (None, None)

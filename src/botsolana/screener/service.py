@@ -117,25 +117,31 @@ class Screener:
         if not candidates:
             return 0
         approved_before = await self._repo.approved_before([c.mint for c in candidates])
-        assessments = []
         for candidate in candidates:
             report = await self._report(candidate.mint)
+            # Horário de cada avaliação, depois do RugCheck: um ciclo com o cache vazio
+            # pode levar minutos (limite de taxa).
+            evaluated_at = self._now()
             evaluation = evaluate(screener_input(candidate, report), self._config)
             criteria = evaluation.as_json()
-            criteria["ranking"] = ranking_data(candidate, report, now)
-            assessments.append(
-                Assessment(
-                    mint=candidate.mint,
-                    snapshot_id=candidate.snapshot_id,
-                    ts=now,
-                    screener_version=self._version,
-                    criteria=criteria,
-                    approved=evaluation.approved,
-                )
+            criteria["ranking"] = ranking_data(candidate, report, evaluated_at)
+            # Grava uma a uma: uma parada no meio do ciclo não perde o que já foi avaliado.
+            await self._repo.save(
+                [
+                    Assessment(
+                        mint=candidate.mint,
+                        snapshot_id=candidate.snapshot_id,
+                        ts=evaluated_at,
+                        screener_version=self._version,
+                        criteria=criteria,
+                        approved=evaluation.approved,
+                    )
+                ]
             )
             self._log(candidate, evaluation, first=candidate.mint not in approved_before)
-        await self._repo.save(assessments)
-        return len(assessments)
+            if evaluation.approved:
+                approved_before.add(candidate.mint)
+        return len(candidates)
 
     async def _report(self, mint: str) -> TokenRiskReport | None:
         try:
