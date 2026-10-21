@@ -70,6 +70,10 @@ collector:
       "1nc1nerator11111111111111111111111111111111": "queima"
       "5Q544fKrFoe6tsEbD7S8EmxGTJYAKtTVhAW5Q5pge4j1": "pool Raydium AMM v4"
       "GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL": "pool Raydium CPMM"
+    # Token recusado pela Helius (ex.: -32600): não abre lacuna; espera e tenta de novo,
+    # dobrando a espera a cada falha até o teto (ADR 0009).
+    token_failure_backoff_seconds: 600      # 10 min
+    token_failure_backoff_max_seconds: 21600 # 6 h
 
   # Mints que chegam pelo stream de migrações mas não são memecoins (ADR 0009).
   # Não são gravados; os que já estão no banco deixam de ser acompanhados (não são apagados).

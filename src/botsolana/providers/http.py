@@ -39,6 +39,13 @@ class ProviderError(RuntimeError):
     """Falha ao obter dados de um provedor depois das retentativas."""
 
 
+class ProviderResponseError(ProviderError):
+    """O provedor respondeu, mas recusou este pedido (ex.: um token específico).
+
+    Não indica provedor fora do ar: quem chama decide se isola a falha (ADR 0009).
+    """
+
+
 class RateLimiter:
     """Espaça as chamadas para não passar de N por minuto (intervalo mínimo fixo)."""
 

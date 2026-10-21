@@ -19,7 +19,7 @@ from botsolana.collector.windows import REASON_PLANNED_PAUSE
 from botsolana.core.clock import FrozenClock
 from botsolana.core.config import CollectionWindow, load_config
 from botsolana.providers.base import MintInfo, TokenAccountBalance
-from botsolana.providers.http import ProviderError
+from botsolana.providers.http import ProviderError, ProviderResponseError
 
 CONFIG = load_config(Path(__file__).resolve().parents[3] / "config" / "config.yaml")
 HELIUS = CONFIG.providers.helius
@@ -30,6 +30,7 @@ MINT = "7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr"
 POOL = "8sLbNZoA1cfnvMJLPfp98ZLAnFSYCFApfJKMbiXNLwxj"
 BURN = "1nc1nerator11111111111111111111111111111111"
 SUPPLY = 1_000_000
+USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
 
 
 _B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
@@ -114,6 +115,7 @@ class FakeSource:
         self.credits_spent = 0
         self.calls: list[str] = []
         self.fail = False
+        self.refused: set[str] = set()  # mints que o provedor recusa (ex.: USDC)
 
     async def mint_info(self, mint: str) -> MintInfo | None:
         self._spend("mint_info", 1)
@@ -123,6 +125,8 @@ class FakeSource:
 
     async def largest_accounts(self, mint: str) -> list[TokenAccountBalance]:
         self._spend("largest_accounts", 1)
+        if mint in self.refused:
+            raise ProviderResponseError("helius: erro JSON-RPC -32600 em getTokenLargestAccounts")
         return [
             TokenAccountBalance(address=_acct(0), amount=600_000),
             TokenAccountBalance(address=_acct(1), amount=50_000),
@@ -264,3 +268,49 @@ async def test_budget_exhausted_skips_tokens() -> None:
     enricher.budget.spent_today = enricher.budget.daily_budget(clock.now())
     assert await enricher.collect([_token()], {MINT: POOL}) == {}
     assert source.calls == []
+
+
+async def test_refused_token_fails_alone_without_gap() -> None:
+    clock = FrozenClock(START + timedelta(minutes=1))
+    enricher, source, gaps = _enricher(clock)
+    source.refused = {USDC}
+    # O token recusado vem antes: os outros do ciclo ainda são coletados.
+    tokens = [_token(mint=USDC), _token()]
+
+    result = await enricher.collect(tokens, {MINT: POOL})
+
+    assert list(result) == [MINT]
+    assert gaps.events == ["connected"]
+
+
+async def test_refused_token_backs_off_doubling_up_to_the_cap() -> None:
+    clock = FrozenClock(START + timedelta(minutes=1))
+    enricher, source, _ = _enricher(clock)
+    source.refused = {USDC}
+    token = _token(mint=USDC)
+    base = timedelta(seconds=ONCHAIN.token_failure_backoff_seconds)
+    cap = timedelta(seconds=ONCHAIN.token_failure_backoff_max_seconds)
+
+    waits = []
+    for _ in range(8):
+        await enricher.collect([token], {})
+        assert not enricher.wants(token, clock.now())
+        retry_at = enricher._failures[USDC].retry_at
+        waits.append(retry_at - clock.now())
+        clock.set(retry_at)
+        assert enricher.wants(token, clock.now())
+
+    assert waits[:3] == [base, base * 2, base * 4]
+    assert waits[-1] == cap
+
+
+async def test_success_after_refusal_clears_the_backoff() -> None:
+    clock = FrozenClock(START + timedelta(minutes=1))
+    enricher, source, _ = _enricher(clock)
+    source.refused = {MINT}
+    await enricher.collect([_token()], {MINT: POOL})
+    source.refused = set()
+    clock.advance(timedelta(seconds=ONCHAIN.token_failure_backoff_seconds))
+
+    assert MINT in await enricher.collect([_token()], {MINT: POOL})
+    assert MINT not in enricher._failures

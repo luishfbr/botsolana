@@ -3,6 +3,13 @@
 Só roda dentro de uma janela de coleta. Fora dela, o componente `onchain_data`
 fica com uma lacuna `planned_pause`, que não conta como falha.
 
+Falhas (ADR 0009):
+- provedor indisponível (rede, timeout, limite de taxa, erro interno): abre lacuna no
+  componente e encerra o ciclo;
+- provedor recusou o pedido de um token (`ProviderResponseError`, ex.: USDC): só esse
+  token falha. Ele espera um backoff que dobra a cada falha, os outros seguem e
+  nenhuma lacuna é aberta.
+
 Orçamento de créditos da Helius:
 - orçamento diário = créditos do mês, menos a reserva, divididos pelos dias de janela do mês;
 - tokens na primeira faixa do schedule (os mais novos) podem usar o orçamento inteiro;
@@ -26,7 +33,7 @@ from botsolana.collector.windows import active_window, window_days_in_month
 from botsolana.core.config import CollectionWindow, HeliusConfig, OnchainConfig
 from botsolana.core.logging import get_logger
 from botsolana.providers.base import MintInfo, OnchainSource, TokenAccountBalance
-from botsolana.providers.http import ProviderError
+from botsolana.providers.http import ProviderError, ProviderResponseError
 
 log = get_logger(__name__)
 
@@ -148,6 +155,12 @@ class _MintCache:
 
 
 @dataclass
+class _TokenFailure:
+    failures: int
+    retry_at: datetime
+
+
+@dataclass
 class OnchainEnricher:
     source: OnchainSource
     budget: CreditBudget
@@ -160,10 +173,15 @@ class OnchainEnricher:
     _owners: dict[str, str] = field(default_factory=dict)
     # Pontos de contagem já tentados nesta execução (a contagem pode voltar NULL).
     _counted: dict[str, int] = field(default_factory=dict)
+    # Tokens recusados pelo provedor, em espera até `retry_at` (ADR 0009).
+    _failures: dict[str, _TokenFailure] = field(default_factory=dict)
 
     def wants(self, token: TrackedToken, now: datetime) -> bool:
         """O token precisa de checagem on-chain agora (ignorando orçamento)?"""
         if active_window(self.windows, now) is None:
+            return False
+        failure = self._failures.get(token.mint)
+        if failure is not None and now < failure.retry_at:
             return False
         age_hours = Decimal((now - token.detected_at).total_seconds()) / 3600
         interval = self.config.interval_for_age_hours(max(age_hours, Decimal(0)))
@@ -207,6 +225,9 @@ class OnchainEnricher:
                 results[token.mint] = await self._collect_one(
                     token, pools.get(token.mint) or token.pool_address, now
                 )
+                self._failures.pop(token.mint, None)
+            except ProviderResponseError as exc:
+                self._token_failed(token.mint, str(exc), now)
             except ProviderError as exc:
                 log.warning("onchain_data_failed", error=str(exc), mint=token.mint)
                 await self.gaps.on_disconnected(f"provedor on-chain: {exc}")
@@ -220,6 +241,23 @@ class OnchainEnricher:
         if results:
             log.info("onchain_collected", count=len(results), spent_today=self.budget.spent_today)
         return results
+
+    def _token_failed(self, mint: str, error: str, now: datetime) -> None:
+        """Falha só deste token: espera antes de tentar de novo, sem abrir lacuna."""
+        previous = self._failures.get(mint)
+        failures = 1 if previous is None else previous.failures + 1
+        wait = min(
+            self.config.token_failure_backoff_seconds * 2 ** (failures - 1),
+            self.config.token_failure_backoff_max_seconds,
+        )
+        self._failures[mint] = _TokenFailure(failures, now + timedelta(seconds=wait))
+        log.warning(
+            "onchain_token_failed",
+            mint=mint,
+            error=error,
+            failures=failures,
+            retry_in_seconds=wait,
+        )
 
     async def _collect_one(
         self, token: TrackedToken, pool: str | None, now: datetime

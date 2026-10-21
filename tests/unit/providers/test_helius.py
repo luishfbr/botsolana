@@ -14,7 +14,13 @@ from botsolana.providers.helius import (
     parse_owners,
     parse_wallet_transaction,
 )
-from botsolana.providers.http import ProviderError, RateLimiter, build_client, post_json
+from botsolana.providers.http import (
+    ProviderError,
+    ProviderResponseError,
+    RateLimiter,
+    build_client,
+    post_json,
+)
 
 MINT = "7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr"
 AUTHORITY_ADDRESS = "8sLbNZoA1cfnvMJLPfp98ZLAnFSYCFApfJKMbiXNLwxj"
@@ -163,6 +169,26 @@ async def test_rpc_error_raises_and_never_leaks_api_key(
             await client.mint_info(MINT)
     assert API_KEY not in str(exc.value)
     assert API_KEY not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("code", [-32600, -32602, -32010])
+async def test_request_error_is_isolated_and_keeps_the_message(code: int) -> None:
+    error = {"code": code, "message": "Too many accounts requested"}
+    rpc = Rpc({"getTokenLargestAccounts": {"error": error}})
+    client, http = _client(rpc)
+    async with http:
+        with pytest.raises(ProviderResponseError, match="Too many accounts requested"):
+            await client.largest_accounts(MINT)
+
+
+@pytest.mark.parametrize("code", [-32429, -32603, None])
+async def test_other_rpc_errors_are_provider_failures(code: int | None) -> None:
+    rpc = Rpc({"getTokenLargestAccounts": {"error": {"code": code, "message": "x"}}})
+    client, http = _client(rpc)
+    async with http:
+        with pytest.raises(ProviderError) as exc:
+            await client.largest_accounts(MINT)
+    assert not isinstance(exc.value, ProviderResponseError)
 
 
 async def test_network_error_message_hides_url() -> None:

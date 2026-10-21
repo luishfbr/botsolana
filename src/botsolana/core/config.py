@@ -202,10 +202,18 @@ class OnchainConfig(_Frozen):
     top_holders: int = Field(ge=10, le=20)
     # Donos que não contam como holder no top 10 (RF2.4): queima, autoridades de pool, corretoras.
     excluded_owners: dict[SolanaAddress, str]
+    # Token que o provedor recusa (ex.: USDC): espera antes de tentar de novo, dobrando
+    # a cada falha até o teto (ADR 0009).
+    token_failure_backoff_seconds: int = Field(ge=60)
+    token_failure_backoff_max_seconds: int = Field(ge=60)
 
     @model_validator(mode="after")
     def _ranges(self) -> Self:
         _check_increasing(self.schedule, "onchain.schedule")
+        if self.token_failure_backoff_max_seconds < self.token_failure_backoff_seconds:
+            raise ValueError(
+                "token_failure_backoff_max_seconds deve ser >= token_failure_backoff_seconds"
+            )
         hours = list(self.holder_count_at_hours)
         if hours != sorted(hours) or len(set(hours)) != len(hours) or hours[0] < 0:
             raise ValueError("holder_count_at_hours deve ser crescente e sem negativos")

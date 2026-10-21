@@ -33,11 +33,22 @@ from botsolana.providers.base import (
     TokenDelta,
     WalletTransactionData,
 )
-from botsolana.providers.http import ProviderError, RateLimiter, post_json
+from botsolana.providers.http import (
+    ProviderError,
+    ProviderResponseError,
+    RateLimiter,
+    post_json,
+)
 
 log = get_logger(__name__)
 
 PROVIDER = "helius"
+# Erros JSON-RPC causados pelo próprio pedido, não pelo provedor (ADR 0009):
+# pedido inválido (ex.: mint com contas demais, como o USDC), parâmetros inválidos e
+# conta fora dos índices secundários. Qualquer outro código (limite de taxa -32429,
+# erro interno) continua como falha do provedor.
+REQUEST_ERROR_CODES = frozenset({-32600, -32602, -32010})
+_ERROR_MESSAGE_CHARS = 200
 MAX_ACCOUNTS_PER_CALL = 100
 
 
@@ -293,7 +304,13 @@ class HeliusClient:
         if "error" in response:
             error = response["error"]
             code = error.get("code") if isinstance(error, dict) else None
-            raise ProviderError(f"{PROVIDER}: erro JSON-RPC {code} em {method}")
+            message = error.get("message") if isinstance(error, dict) else None
+            detail = f"{PROVIDER}: erro JSON-RPC {code} em {method}"
+            if isinstance(message, str) and message:
+                detail += f": {message[:_ERROR_MESSAGE_CHARS]}"
+            if code in REQUEST_ERROR_CODES:
+                raise ProviderResponseError(detail)
+            raise ProviderError(detail)
         return response.get("result")
 
     async def mint_info(self, mint: str) -> MintInfo | None:
