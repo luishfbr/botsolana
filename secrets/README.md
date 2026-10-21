@@ -16,6 +16,7 @@ Gerados por `uv run python scripts/generate_secrets.py`:
 | `db_owner_password` | migrações | Papel `botsolana_owner`, dono do schema |
 | `db_collector_password` | `collector` | Papel `botsolana_collector` |
 | `db_dashboard_password` | `dashboard` | Papel `botsolana_dashboard` (só leitura) |
+| `db_screener_password` | `screener` | Papel `botsolana_screener` (ADR 0012). Banco já existente: ver `docs/runbooks/papeis-do-banco.md` |
 
 Criado à mão (não é gerado pelo script):
 

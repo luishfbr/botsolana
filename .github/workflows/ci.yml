@@ -67,7 +67,7 @@ jobs:
           POSTGRES_DB: botsolana_test
         run: |
           sudo mkdir -p /run/secrets
-          for name in db_owner_password db_collector_password db_dashboard_password; do
+          for name in db_owner_password db_collector_password db_dashboard_password db_screener_password; do
             openssl rand -base64 32 | sudo tee "/run/secrets/$name" > /dev/null
           done
           sudo chmod 644 /run/secrets/*

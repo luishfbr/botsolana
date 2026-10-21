@@ -214,6 +214,46 @@ async def test_collector_cannot_touch_the_rest(conn: AsyncConnection, statement:
         await conn.execute(text(statement))
 
 
+async def test_screener_reads_inputs_and_writes_results(conn: AsyncConnection) -> None:
+    await _token(conn)
+    await _as_role(conn, "botsolana_screener")
+    for table in ("tokens", "token_snapshots", "screener_results"):
+        await conn.execute(text(f"SELECT count(*) FROM {table}"))  # noqa: S608 - nomes fixos
+    await conn.execute(
+        text(
+            "INSERT INTO screener_results (mint, ts, screener_version, criteria, approved)"
+            " VALUES (:m, :ts, '1+test', '{}', false)"
+        ),
+        {"m": MINT, "ts": NOW},
+    )
+    await conn.execute(
+        text(
+            "INSERT INTO service_heartbeats (service, last_beat_at, started_at, version)"
+            " VALUES ('screener', :ts, :ts, '0.0.1')"
+            " ON CONFLICT (service) DO UPDATE SET last_beat_at = excluded.last_beat_at"
+        ),
+        {"ts": NOW},
+    )
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "UPDATE tokens SET dead_at = now()",
+        "INSERT INTO token_snapshots (mint, ts, source) VALUES ('x', now(), 'test')",
+        "UPDATE screener_results SET approved = true",
+        "DELETE FROM screener_results",
+        "INSERT INTO collector_gaps (component, started_at, reason) VALUES ('x', now(), 'x')",
+        "SELECT * FROM trades",
+        "SELECT * FROM wallet_transactions",
+    ],
+)
+async def test_screener_cannot_touch_the_rest(conn: AsyncConnection, statement: str) -> None:
+    await _as_role(conn, "botsolana_screener")
+    with pytest.raises(DBAPIError, match="permission denied"):
+        await conn.execute(text(statement))
+
+
 async def test_dashboard_is_read_only(conn: AsyncConnection) -> None:
     await _as_role(conn, "botsolana_dashboard")
     await conn.execute(text("SELECT count(*) FROM trades"))
