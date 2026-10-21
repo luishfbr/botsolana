@@ -1,17 +1,16 @@
 """Regras puras da aba Operação: estado dos serviços e gate da Fase 0.
 
-Gate da Fase 0 ("coletor rodando 72h seguidas com lacunas registradas"):
-- conta o tempo desde o fim da última lacuna de falha;
-- pausa planejada (fora da janela, ADR 0006) NÃO zera a contagem: o coletor
-  continua rodando e coletando dados de mercado;
-- qualquer outra lacuna zera, e uma lacuna de falha aberta mantém a contagem em zero;
-- batimento parado também zera: o coletor pode ter caído sem registrar nada ainda.
-- falha on-chain de um token só (provedor respondendo) não é lacuna e não zera (ADR 0009).
+Gate da Fase 0 ("coletor rodando 72h seguidas com lacunas registradas"; ADR 0014):
+- conta o tempo de pé do processo do coletor, desde o último início;
+- zera quando o coletor reinicia (inclusive depois de uma parada inesperada) ou
+  para de mandar batimento;
+- lacunas de provedor (Helius, DexScreener, PumpPortal) e pausas planejadas NÃO
+  zeram: ficam registradas e aparecem no painel, e contam no critério de dias
+  sem falha da Fase 2.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -75,15 +74,13 @@ def service_state(beat: Heartbeat | None, now: datetime, stale_after: timedelta)
 
 
 def gate_progress(
-    open_gaps: Sequence[Gap],
-    last_failure_end: datetime | None,
     beat: Heartbeat | None,
     now: datetime,
     *,
     stale_after: timedelta,
     target_hours: int,
 ) -> GateProgress:
-    """`open_gaps`: lacunas abertas; `last_failure_end`: fim da última lacuna de falha."""
+    """`beat`: batimento do coletor (o início do processo vem dele)."""
 
     def stopped(blocker: str) -> GateProgress:
         return GateProgress(target_hours, None, timedelta(0), blocker)
@@ -92,9 +89,5 @@ def gate_progress(
         return stopped("o coletor ainda não registrou nenhum batimento")
     if service_state(beat, now, stale_after) is ServiceState.STALE:
         return stopped("o coletor parou de mandar batimento")
-    open_failures = [g for g in open_gaps if g.is_failure]
-    if open_failures:
-        first = min(open_failures, key=lambda g: g.started_at)
-        return stopped(f"lacuna aberta em {first.component}: {first.reason}")
-    since = last_failure_end if last_failure_end is not None else beat.started_at
+    since = beat.started_at
     return GateProgress(target_hours, since, max(timedelta(0), now - since), None)

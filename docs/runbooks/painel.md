@@ -36,9 +36,10 @@ O sistema guarda só o hash Argon2, em `secrets/dashboard_password_hash`. Esquec
 
 - **Serviço collector:** "Rodando" se o último batimento tem menos de 90 s. O coletor grava um batimento a cada 30 s em `service_heartbeats`.
 - **Janela de coleta:** dentro da janela, o coletor detecta tokens novos e busca dados on-chain. Fora dela, só atualiza o mercado dos tokens já detectados (ADR 0006).
-- **Gate da Fase 0:** horas seguidas desde o fim da última lacuna de falha.
-  - Pausa planejada (`planned_pause`) **não** zera a contagem.
-  - Uma lacuna de falha aberta ou um batimento parado mantêm a contagem em zero, e o motivo aparece embaixo da barra.
+- **Gate da Fase 0:** horas seguidas com o coletor de pé, desde o último início do processo (ADR 0014).
+  - Zera quando o coletor reinicia. Com o batimento parado, a contagem fica em zero e o motivo aparece embaixo da barra.
+  - Lacunas de provedor (ex.: Helius sobrecarregada) e pausas planejadas **não** zeram. Confira a lista de lacunas antes de fechar o gate.
+  - Durante o gate, suba serviços novos com `docker compose up -d --no-deps <serviço>`, para não recriar o coletor.
 - **Créditos da Helius:** contados pelo próprio coletor (`provider_usage`). O mês é o mês civil em UTC. A Helius renova os créditos no ciclo de cobrança, então confira também o painel da Helius.
 - **Lacunas:** as 30 mais recentes. As abertas aparecem destacadas.
 

@@ -132,8 +132,6 @@ async def operations(reader: DashboardReader, config: AppConfig, now: datetime) 
     ]
     gaps = await reader.gaps()
     gate = gate_progress(
-        gaps.open,
-        gaps.last_failure_end,
         beats.get(COLLECTOR),
         now,
         stale_after=stale,

@@ -48,7 +48,7 @@
     {% if view.gate.blocker %}
     <p class="status bad">Contagem parada: {{ view.gate.blocker }}</p>
     {% elif view.gate.since %}
-    <p class="muted">Sem falhas desde {{ view.gate.since | local_time }}. Pausas planejadas não zeram a contagem.</p>
+    <p class="muted">Coletor de pé desde {{ view.gate.since | local_time }}. Lacunas de provedor e pausas planejadas ficam registradas, mas não zeram a contagem (ADR 0014).</p>
     {% endif %}
   </article>
 
