@@ -115,7 +115,7 @@ Critérios eliminatórios, todos obrigatórios:
 - RF2.3 Liquidez do pool acima do mínimo configurado.
 - RF2.4 Concentração dos 10 maiores holders abaixo do limite, **excluindo** pool de liquidez, corretoras e endereços de queima.
 - RF2.5 Participação da carteira do criador abaixo do limite.
-- RF2.6 Sem indício de bundle: poucas carteiras novas comprando no mesmo bloco do lançamento.
+- RF2.6 Sem indício de bundle ou rede de insiders: carteiras coordenadas não podem concentrar o supply (detecção de insiders do RugCheck; ADR 0010).
 
 Critérios de pontuação (ranking entre os aprovados): idade do token, crescimento de holders, volume em relação à liquidez, relatório de ferramenta externa (ex.: RugCheck).
 
