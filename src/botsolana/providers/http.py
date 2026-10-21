@@ -30,6 +30,9 @@ MAX_RESPONSE_BYTES = 5 * 1024 * 1024
 MAX_ATTEMPTS = 3
 MAX_RETRY_AFTER_SECONDS = 60.0
 RETRYABLE_STATUS = frozenset({408, 425, 429, 500, 502, 503, 504})
+# O provedor respondeu, mas recusou o pedido (ex.: mint inválido): é falha do
+# pedido, não do provedor (ADR 0009). 401/403 ficam de fora: indicam bloqueio.
+REQUEST_ERROR_STATUS = frozenset({400, 404, 422})
 USER_AGENT = f"botsolana/{__version__} (+https://github.com/luishfbr/botsolana)"
 
 Sleep = Callable[[float], Awaitable[None]]
@@ -166,6 +169,8 @@ async def _request_json(
             if response.status_code == 200:
                 return _decode(response)
             last_error = f"HTTP {response.status_code}"
+            if response.status_code in REQUEST_ERROR_STATUS:
+                raise ProviderResponseError(f"{provider}: {last_error}")
             if response.status_code not in RETRYABLE_STATUS:
                 break
             delay = _retry_after_seconds(response)

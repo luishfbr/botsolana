@@ -123,6 +123,13 @@ providers:
     holder_count_max_pages: 5         # Acima de 5 mil contas, a contagem fica NULL (log avisa)
     timeout_seconds: 10
 
+  rugcheck:
+    # Criador, insiders e score por token (ADR 0010). Sem chave; limite de taxa não documentado.
+    base_url: "https://api.rugcheck.xyz/v1"
+    max_requests_per_minute: 30       # Conservador: o screener precisa de ~3/min com o cache
+    cache_seconds: 300                # Relatório reaproveitado por 5 min por token
+    timeout_seconds: 20               # Relatórios de tokens grandes passam de 1 MB
+
 fiscal:
   monthly_exempt_sales_limit_brl: "35000.00"
   alert_thresholds_pct: ["50", "80", "100"]

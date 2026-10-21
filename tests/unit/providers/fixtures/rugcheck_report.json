@@ -1,0 +1,413 @@
+{
+ "mint": "Bi6xeA8XsAtD7Pg4saP5U5Ezw8eBDZRnHyL4dmpjpump",
+ "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+ "creator": "DZuwhWYJVVwDMbxxQrbqfZUFY86DFGVHmuoHvTex3Gt2",
+ "creatorBalance": 529532387689,
+ "token": {
+  "mintAuthority": null,
+  "supply": 993802743957658,
+  "decimals": 6,
+  "isInitialized": true,
+  "freezeAuthority": null
+ },
+ "token_extensions": {
+  "nonTransferable": false,
+  "transferFeeConfig": null,
+  "defaultAccountState": null,
+  "permanentDelegate": null,
+  "metadataPointer": {
+   "authority": null,
+   "metadataAddress": "Bi6xeA8XsAtD7Pg4saP5U5Ezw8eBDZRnHyL4dmpjpump"
+  },
+  "groupPointer": null,
+  "groupMemberPointer": null,
+  "tokenMetadata": {
+   "authority": null,
+   "mint": "Bi6xeA8XsAtD7Pg4saP5U5Ezw8eBDZRnHyL4dmpjpump",
+   "name": "GIGA MASK",
+   "symbol": "GIGAMASK",
+   "uri": "https://ipfs.io/ipfs/bafkreicwx2x46ulkylk2bzw62ynvzuunj2bx5mv3xzrixkb3impshhfz4q",
+   "additionalMetadata": {}
+  },
+  "mintCloseAuthority": null,
+  "confidentialTransferMint": null,
+  "interestBearingConfig": null,
+  "transferHook": null,
+  "confidentialTransferFeeConfig": null,
+  "tokenGroup": null,
+  "tokenGroupMember": null,
+  "scaledUiAmountConfig": null,
+  "pausableConfig": null
+ },
+ "tokenMeta": {
+  "name": "GIGA MASK",
+  "symbol": "GIGAMASK",
+  "uri": "https://ipfs.io/ipfs/bafkreicwx2x46ulkylk2bzw62ynvzuunj2bx5mv3xzrixkb3impshhfz4q",
+  "mutable": false,
+  "updateAuthority": "11111111111111111111111111111111"
+ },
+ "topHolders": [
+  {
+   "address": "8LPHoYY84o5S5VTPJ4Si8udcAbqZKQJN45PW99M2oRpf",
+   "amount": 419628410960284,
+   "decimals": 6,
+   "pct": 42.224517240632885,
+   "uiAmount": 419628410.960284,
+   "uiAmountString": "419628410.960284",
+   "owner": "9XqPJ1SbvukfiawffmFtruX85aPtP4ZLT6McB7v9Frii",
+   "insider": false
+  },
+  {
+   "address": "FHKDRxF9gRgBQDR726aW2LDtM5axPJBoPBVj5xdfpVXA",
+   "amount": 193724909724025,
+   "decimals": 6,
+   "pct": 19.493295918317454,
+   "uiAmount": 193724909.724025,
+   "uiAmountString": "193724909.724025",
+   "owner": "C4fVwfVRQyPczr4PSxXJvXdEsVYG8CNGtpAhJH6GkcJQ",
+   "insider": false
+  },
+  {
+   "address": "AEeokbR52K1nuBVA2FvCTfjeCHPEnkJq4YQx3er2d4bk",
+   "amount": 191063909356675,
+   "decimals": 6,
+   "pct": 19.22553650795871,
+   "uiAmount": 191063909.356675,
+   "uiAmountString": "191063909.356675",
+   "owner": "EzDVgpZ7kSa6oBD32gNtWBKFyHDpEvWue6JWsdDtkYXG",
+   "insider": false
+  },
+  {
+   "address": "H2zvvo3RDNhdKHCHPV2Gx6mzRHgnc5w3Ay6HVzhCAkeg",
+   "amount": 52483081605493,
+   "decimals": 6,
+   "pct": 5.281036093388881,
+   "uiAmount": 52483081.605493,
+   "uiAmountString": "52483081.605493",
+   "owner": "2WWt58t1yzd9fQ89MnDHNSWkceJoUpw5McEM6q9x4YdZ",
+   "insider": false
+  },
+  {
+   "address": "3CWeoKHpDLmrU3UQmZhAdPMTxzPLifBSrdk9GytvmM5m",
+   "amount": 5019486905200,
+   "decimals": 6,
+   "pct": 0.5050787931225375,
+   "uiAmount": 5019486.9052,
+   "uiAmountString": "5019486.9052",
+   "owner": "B1QkwT9n98ycmJ8f3e1BFd6yCP4evfUxL8iSHpsK4npS",
+   "insider": false
+  },
+  {
+   "address": "2wcbqJg619krNi7HiDqXuz4ZeGNX1UWJw7ZvqwXztPBa",
+   "amount": 4853585356036,
+   "decimals": 6,
+   "pct": 0.4883851836338653,
+   "uiAmount": 4853585.356036,
+   "uiAmountString": "4853585.356036",
+   "owner": "H5DGgooxPYTvTHVQZoDikbxPgMps9nc9Vzbt14iYdUQU",
+   "insider": false
+  },
+  {
+   "address": "9w9qu62m1EHa6MYyZEM4ksyEf3DV8A5EKovDUDJpDs1Q",
+   "amount": 4777330165401,
+   "decimals": 6,
+   "pct": 0.4807121125844409,
+   "uiAmount": 4777330.165401,
+   "uiAmountString": "4777330.165401",
+   "owner": "39bhXnqgfTw7gKJmzJW51txTaqDepwJxJeP6nbkm8631",
+   "insider": false
+  },
+  {
+   "address": "4aHC7fyFkhT8Qqy3u9peqYeSFsEp2hJJpHyUX8mxkf5m",
+   "amount": 4765153684864,
+   "decimals": 6,
+   "pct": 0.4794868713973911,
+   "uiAmount": 4765153.684864,
+   "uiAmountString": "4765153.684864",
+   "owner": "7M8zDLrGRWEMu3GGWRdDBseD29wD7USFejmgHUWXFFG6",
+   "insider": false
+  },
+  {
+   "address": "DQT75hJd9jPX8dL2yakUupoMsQejUq9aHXMAcvkAifVw",
+   "amount": 4676683249727,
+   "decimals": 6,
+   "pct": 0.47058465859159015,
+   "uiAmount": 4676683.249727,
+   "uiAmountString": "4676683.249727",
+   "owner": "GGvZdSTtMcJGH6tD8nni779KKPUvJZinBqSP6FpnW1r2",
+   "insider": false
+  },
+  {
+   "address": "4FDiU1e53emdwKUoVotiMHxWjfVdYYS7SR6iws9eQo6x",
+   "amount": 4646270894512,
+   "decimals": 6,
+   "pct": 0.46752445822487676,
+   "uiAmount": 4646270.894512,
+   "uiAmountString": "4646270.894512",
+   "owner": "23zJkntCe7HNGrPRPbtNJVnJYiRcRmVfwcXAxhaGTsxa",
+   "insider": false
+  },
+  {
+   "address": "Afv1EhgZojkb2UYwv5EpSd8VPAmfkPzuLZEhh2myH8Zm",
+   "amount": 4579864485212,
+   "decimals": 6,
+   "pct": 0.4608424069120028,
+   "uiAmount": 4579864.485212,
+   "uiAmountString": "4579864.485212",
+   "owner": "9QGxhyZvo9joxaiuA7852n3TpkaYXqg73qZQ7GMgKgjE",
+   "insider": false
+  },
+  {
+   "address": "J4mUwu15vbqW8tTiWa4cWgMzEwv41y4QcBc7uudzdAEB",
+   "amount": 4498069936198,
+   "decimals": 6,
+   "pct": 0.4526119457353445,
+   "uiAmount": 4498069.936198,
+   "uiAmountString": "4498069.936198",
+   "owner": "62bzgZ2u3esMgGwzjyCmtqaYsYNiXknLGXBTfEAXbozm",
+   "insider": false
+  },
+  {
+   "address": "8oyjWCWJft6S7r2YEwyN3XsMnNghvttkty2dBN62pVtp",
+   "amount": 4464253038564,
+   "decimals": 6,
+   "pct": 0.4492091680876063,
+   "uiAmount": 4464253.038564,
+   "uiAmountString": "4464253.038564",
+   "owner": "9wvUQptWmVo1YYiiwzkNDg3Bd2aMSh6iCiVztvq6DmG",
+   "insider": false
+  },
+  {
+   "address": "Ef8TexJCCAbNLZmom7jG1tx4TUngJ2AZrHzxw8NS3m31",
+   "amount": 4439063224145,
+   "decimals": 6,
+   "pct": 0.4466744785255021,
+   "uiAmount": 4439063.224145,
+   "uiAmountString": "4439063.224145",
+   "owner": "2mxZJQ5feq8oJRBr23r2HVy5HVQ4xxhQvtaqixXQNFPq",
+   "insider": false
+  },
+  {
+   "address": "C31aAbs8uDUQK81YSwvwcKozKnUGmwPwgqanEwdaYpRZ",
+   "amount": 4392776941508,
+   "decimals": 6,
+   "pct": 0.4420169865917737,
+   "uiAmount": 4392776.941508,
+   "uiAmountString": "4392776.941508",
+   "owner": "GUuQUHrErA9NpcT8XUzFR8itz6gBm1SHobraY6RXt1Nk",
+   "insider": false
+  },
+  {
+   "address": "YDkYFSsEsas8YBtMtgfycLThxSk6DEZSGgq8rw6sGzJ",
+   "amount": 4340707166945,
+   "decimals": 6,
+   "pct": 0.43677753893683563,
+   "uiAmount": 4340707.166945,
+   "uiAmountString": "4340707.166945",
+   "owner": "HSw3QxfFCDYcp3t2XmqzgdnCvFYaU4TsagZDdaHzGz5s",
+   "insider": false
+  },
+  {
+   "address": "3savnMC13TgdoJDNSmRijZdcUXkKQVt1vPMqhH6iE8PU",
+   "amount": 4200219459676,
+   "decimals": 6,
+   "pct": 0.4226411614591955,
+   "uiAmount": 4200219.459676,
+   "uiAmountString": "4200219.459676",
+   "owner": "C31JdPu1tnBF3w7YTE53dXQ32Rztt7aKKSbkaFCbBkCm",
+   "insider": false
+  },
+  {
+   "address": "BDVsBVmTJNuPTMPXqiKsbtRzmyg1dqtmRjQDpgZxFunz",
+   "amount": 4099279984009,
+   "decimals": 6,
+   "pct": 0.41248426902951413,
+   "uiAmount": 4099279.984009,
+   "uiAmountString": "4099279.984009",
+   "owner": "4FkZkRcRvnpmwB7atbLLgyvSfftrygE6LUN66PE2AA2x",
+   "insider": false
+  },
+  {
+   "address": "2u46sRxX9fgSER9vuG3aZXsq4JF2HWPz3Ftk5coYAUfj",
+   "amount": 4068178383058,
+   "decimals": 6,
+   "pct": 0.4093547142823475,
+   "uiAmount": 4068178.383058,
+   "uiAmountString": "4068178.383058",
+   "owner": "Cciur9QLBbAhtYriKNo4NBAU4jzMB7vyGmHt4KEJ1Wax",
+   "insider": false
+  },
+  {
+   "address": "Ayei4i9kdLeBapToSpTLW23X7CYFWKnWayZoxnekTVvB",
+   "amount": 4037278420328,
+   "decimals": 6,
+   "pct": 0.40624544909688964,
+   "uiAmount": 4037278.420328,
+   "uiAmountString": "4037278.420328",
+   "owner": "2Cu2NC7ydJZWz3xQGUEZ9Pd6b2yKoQJ8rKAofsbRutNQ",
+   "insider": false
+  }
+ ],
+ "freezeAuthority": null,
+ "mintAuthority": null,
+ "risks": [
+  {
+   "name": "Single holder ownership",
+   "value": "42.22%",
+   "description": "One user holds a large amount of the token supply",
+   "score": 4222,
+   "level": "danger"
+  },
+  {
+   "name": "High holder concentration",
+   "value": "",
+   "description": "The top 10 users hold more than 50% token supply",
+   "score": 1196,
+   "level": "warn"
+  }
+ ],
+ "score": 5419,
+ "score_normalised": 41,
+ "fileMeta": {
+  "description": "",
+  "name": "GIGA MASK",
+  "symbol": "GIGAMASK",
+  "image": ""
+ },
+ "lockerOwners": {},
+ "lockers": {},
+ "lockerScanStatus": "none",
+ "markets": [
+  {
+   "pubkey": "C4fVwfVRQyPczr4PSxXJvXdEsVYG8CNGtpAhJH6GkcJQ",
+   "marketType": "pump_fun_amm",
+   "mintA": "Bi6xeA8XsAtD7Pg4saP5U5Ezw8eBDZRnHyL4dmpjpump",
+   "mintB": "So11111111111111111111111111111111111111112",
+   "mintLP": "8EA5CiEBcx4UXRYHtM1QXrMgSb5KtzmRyiDKznXkEKEF",
+   "liquidityA": "FHKDRxF9gRgBQDR726aW2LDtM5axPJBoPBVj5xdfpVXA",
+   "liquidityB": "37sGH7Sx45MwRHJ8mMP33VtN88mQjBWPkeM9Q3wK3zhH",
+   "mintAAccount": {
+    "mintAuthority": null,
+    "supply": 993802743957658,
+    "decimals": 6,
+    "isInitialized": true,
+    "freezeAuthority": null
+   },
+   "mintBAccount": {
+    "mintAuthority": null,
+    "supply": 0,
+    "decimals": 9,
+    "isInitialized": true,
+    "freezeAuthority": null
+   },
+   "mintLPAccount": {
+    "mintAuthority": "C4fVwfVRQyPczr4PSxXJvXdEsVYG8CNGtpAhJH6GkcJQ",
+    "supply": 0,
+    "decimals": 9,
+    "isInitialized": true,
+    "freezeAuthority": null
+   },
+   "liquidityAAccount": {
+    "mint": "Bi6xeA8XsAtD7Pg4saP5U5Ezw8eBDZRnHyL4dmpjpump",
+    "owner": "C4fVwfVRQyPczr4PSxXJvXdEsVYG8CNGtpAhJH6GkcJQ",
+    "amount": 193724909724025,
+    "delegate": null,
+    "state": 1,
+    "delegatedAmount": 0,
+    "closeAuthority": null
+   },
+   "liquidityBAccount": {
+    "mint": "So11111111111111111111111111111111111111112",
+    "owner": "C4fVwfVRQyPczr4PSxXJvXdEsVYG8CNGtpAhJH6GkcJQ",
+    "amount": 73692163998,
+    "delegate": null,
+    "state": 1,
+    "delegatedAmount": 0,
+    "closeAuthority": null
+   },
+   "lp": {
+    "baseMint": "Bi6xeA8XsAtD7Pg4saP5U5Ezw8eBDZRnHyL4dmpjpump",
+    "quoteMint": "So11111111111111111111111111111111111111112",
+    "lpMint": "8EA5CiEBcx4UXRYHtM1QXrMgSb5KtzmRyiDKznXkEKEF",
+    "quotePrice": 106.73515479446269,
+    "basePrice": 4.832668526954108e-05,
+    "base": 193724909.724025,
+    "quote": 73.692163998,
+    "reserveSupply": 4193388282753,
+    "currentSupply": 0,
+    "quoteUSD": 7865.54453146546,
+    "baseUSD": 9362.082741103215,
+    "pctReserve": 0,
+    "pctSupply": 0,
+    "holders": null,
+    "totalTokensUnlocked": 0,
+    "tokenSupply": 0,
+    "lpLocked": 4193388282753,
+    "lpUnlocked": 0,
+    "lpLockedPct": 100,
+    "lpLockedUSD": 17227.627272568676,
+    "lpMaxSupply": 0,
+    "lpCurrentSupply": 0,
+    "lpTotalSupply": 4193388282753
+   }
+  }
+ ],
+ "totalMarketLiquidity": 17227.627272568676,
+ "totalStableLiquidity": 7865.54453146546,
+ "totalLPProviders": 0,
+ "totalHolders": 129,
+ "price": 4.920793848061408e-05,
+ "rugged": false,
+ "tokenType": "",
+ "transferFee": {
+  "pct": 0,
+  "maxAmount": 0,
+  "authority": "11111111111111111111111111111111"
+ },
+ "knownAccounts": {
+  "37sGH7Sx45MwRHJ8mMP33VtN88mQjBWPkeM9Q3wK3zhH": {
+   "name": "Pump Fun AMM",
+   "type": "AMM"
+  },
+  "4ZmJmQZfnFCiZun1oTecVZgP9BnVUNVbEsZbsfAMpwwk": {
+   "name": "Pump Fun",
+   "type": "AMM"
+  },
+  "Aw5VrgBHwNjNTBsTapUuZRnpUk4TVYKv8RfFbZLZsSzu": {
+   "name": "Printr Stake Pool",
+   "type": "LOCKER"
+  },
+  "C4fVwfVRQyPczr4PSxXJvXdEsVYG8CNGtpAhJH6GkcJQ": {
+   "name": "Pump Fun AMM",
+   "type": "AMM"
+  },
+  "DZuwhWYJVVwDMbxxQrbqfZUFY86DFGVHmuoHvTex3Gt2": {
+   "name": "Creator",
+   "type": "CREATOR"
+  },
+  "GbfCnNJFquFBW6jPotwSfNGnnTHB7j31aYpKjQoGK7c9": {
+   "name": "Pump Fun",
+   "type": "AMM"
+  },
+  "HfZa6nkiPuncrN4cQ92RiKeiQAa41EuQEZDRVzBUB3JR": {
+   "name": "Pump Fun AMM",
+   "type": "AMM"
+  }
+ },
+ "events": [],
+ "verification": null,
+ "validation": {
+  "validated": false
+ },
+ "graphInsidersDetected": 0,
+ "insiderNetworks": null,
+ "detectedAt": "2026-10-21T13:29:21.148074244Z",
+ "creatorTokens": null,
+ "launchpad": {
+  "name": "Pump.Fun",
+  "logo": "https://api.rugcheck.xyz/public/logos/pump_fun.png",
+  "url": "https://x.com/pumpfun",
+  "platform": "pump_fun"
+ },
+ "deployPlatform": "unknown"
+}

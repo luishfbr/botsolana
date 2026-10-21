@@ -356,11 +356,23 @@ class HeliusConfig(_Frozen):
         return _percent(value, "credit_reserve_pct", allow_zero=True)
 
 
+class RugCheckConfig(_Frozen):
+    """Relatório de risco por token (ADR 0010). API pública, sem chave."""
+
+    base_url: str
+    max_requests_per_minute: int = Field(ge=1, le=60)
+    cache_seconds: int = Field(ge=0, le=3600)
+    timeout_seconds: int = Field(ge=1, le=60)
+
+    _https = field_validator("base_url")(_require_https)
+
+
 class ProvidersConfig(_Frozen):
     pumpportal: PumpPortalConfig
     dexscreener: DexScreenerConfig
     sol_brl: SolBrlConfig
     helius: HeliusConfig
+    rugcheck: RugCheckConfig
 
 
 class FiscalConfig(_Frozen):

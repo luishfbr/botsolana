@@ -141,6 +141,53 @@ class WalletTransactionData(BaseModel):
     raw: dict[str, Any]
 
 
+class TokenRisk(BaseModel):
+    """Um risco apontado por uma ferramenta externa (ex.: RugCheck)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str = Field(max_length=100)
+    level: str = Field(max_length=20)
+    value: str = Field(default="", max_length=100)
+
+
+class TokenRiskReport(BaseModel):
+    """Relatório de risco de um token por uma ferramenta externa (ADR 0010).
+
+    Valores brutos (sem casas decimais), como no mint. `insider_pct` soma os
+    maiores holders marcados como insider, em % do supply.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    mint: SolanaAddress
+    supply: int | None = Field(ge=0)
+    creator: SolanaAddress | None
+    creator_balance: int = Field(ge=0)
+    insider_networks: int = Field(ge=0, description="Redes de insiders detectadas")
+    insider_pct: Decimal = Field(ge=0)
+    score_normalised: Decimal | None = Field(ge=0)
+    risks: tuple[TokenRisk, ...]
+    rugged: bool
+    launchpad: str | None = Field(max_length=50)
+    mint_authority: SolanaAddress | None
+    freeze_authority: SolanaAddress | None
+    total_holders: int | None = Field(ge=0)
+
+    @property
+    def creator_pct(self) -> Decimal | None:
+        """% do supply com o criador; `None` sem supply."""
+        if not self.supply:
+            return None
+        return Decimal(self.creator_balance) * 100 / Decimal(self.supply)
+
+
+class RiskReportSource(Protocol):
+    """Relatório de risco por token (criador, insiders, score)."""
+
+    async def report(self, mint: str) -> TokenRiskReport: ...
+
+
 class WalletHistorySource(Protocol):
     """Histórico de transações de um endereço público (somente leitura)."""
 

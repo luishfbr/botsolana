@@ -6,6 +6,7 @@ import pytest
 from botsolana.providers.http import (
     MAX_RESPONSE_BYTES,
     ProviderError,
+    ProviderResponseError,
     RateLimiter,
     build_client,
     get_json,
@@ -67,6 +68,30 @@ async def test_client_errors_are_not_retried() -> None:
         with pytest.raises(ProviderError, match="HTTP 404"):
             await get_json(client, URL, provider="t", sleep=Recorder().sleep)
     assert calls == 1
+
+
+@pytest.mark.parametrize("status", [400, 404, 422])
+async def test_request_errors_are_isolated_not_retried(status: int) -> None:
+    calls = 0
+
+    def handler(_r: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(status)
+
+    async with _client(httpx.MockTransport(handler)) as client:
+        with pytest.raises(ProviderResponseError, match=f"HTTP {status}"):
+            await get_json(client, URL, provider="t", sleep=Recorder().sleep)
+    assert calls == 1
+
+
+@pytest.mark.parametrize("status", [401, 403])
+async def test_blocked_access_is_a_provider_failure(status: int) -> None:
+    transport = httpx.MockTransport(lambda _r: httpx.Response(status))
+    async with _client(transport) as client:
+        with pytest.raises(ProviderError) as exc:
+            await get_json(client, URL, provider="t", sleep=Recorder().sleep)
+    assert not isinstance(exc.value, ProviderResponseError)
 
 
 async def test_network_errors_retry_then_fail() -> None:
