@@ -23,7 +23,7 @@ As regras do motor (`paper/rules.py`) e os custos (`paper/costs.py`) são funç�
 
 3. **Gatilho de entrada.** Abre posição quando aparece a **primeira aprovação** de um token pela versão atual do screener, desde que:
    - a aprovação tenha no máximo `paper.max_approval_age_seconds` (60 s), para um reinício do serviço não entrar em aprovações velhas;
-   - o token nunca tenha tido posição no modo `paper`, ou seja, não há reentrada. É o mesmo gatilho do backtest preliminar. *Confirmar com o autor.*
+   - o token nunca tenha tido posição no modo `paper`, ou seja, não há reentrada. É o mesmo gatilho do backtest preliminar e da H1, o que mantém os resultados comparáveis. Confirmado pelo autor em 22/10/2026: depois de uma saída, o token quase sempre já caiu 40% ou mais, e as reaprovações de tokens mortos gastariam as 5 vagas do dia.
 
    Depois disso vêm o sinal de entrada configurado (`paper.entry_signal`, hoje só `screener_only`; ADR 0021) e as regras de entrada 2 a 5.
 4. **Ciclo de 30 s** (`paper.tick_seconds`; ADR 0023). Em cada ciclo, o serviço faz duas coisas:
