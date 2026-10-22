@@ -11,7 +11,7 @@ Regras:
   motivo exatamente `planned_pause`, que não conta como falha nos gates.
 - PC em repouso (ADR 0015): o processo congela sem cair. Ao acordar, o relógio
   salta; o `SuspendWatcher` percebe o salto e grava uma lacuna encerrada em todos
-  os componentes. Essa lacuna zera o gate de 72h.
+  os componentes. Essa lacuna zera o gate da Fase 0.
 """
 
 from __future__ import annotations

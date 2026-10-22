@@ -36,6 +36,11 @@ def test_repository_config_is_valid() -> None:
     assert config.entry.max_price_impact_pct == Decimal("2.0")
 
 
+def test_phase_0_gate_is_the_one_chosen_by_the_author() -> None:
+    # Gate da Fase 0 reduzido de 72h para 4h seguidas (ADR 0019).
+    assert load_config(REPO_CONFIG).dashboard.gate_continuous_hours == 4
+
+
 def test_config_is_immutable() -> None:
     config = load_config(REPO_CONFIG)
     with pytest.raises(ValueError, match="frozen"):

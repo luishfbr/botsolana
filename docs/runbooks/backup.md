@@ -9,7 +9,7 @@ sh scripts/backup_db.sh
 ```
 
 - Gera `backups/botsolana-AAAAMMDDTHHMMSSZ.dump` (`pg_dump` em formato custom, comprimido). A pasta fica fora do Git e da imagem Docker.
-- Pode rodar com tudo no ar: não para nenhum serviço e não afeta o gate de 72h.
+- Pode rodar com tudo no ar: não para nenhum serviço e não afeta o gate da Fase 0.
 - O script confere o arquivo com `pg_restore --list` antes de dar o backup por completo.
 - O dump não tem segredos: as senhas dos papéis não entram no `pg_dump` de um banco. Ele tem os dados de mercado e as transações da carteira de teste, que já são públicos na blockchain.
 - Nenhum backup antigo é apagado: a limpeza é manual.

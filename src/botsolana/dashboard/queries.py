@@ -37,7 +37,7 @@ class GapOverview:
     open: tuple[Gap, ...]
     recent: tuple[Gap, ...]
     last_failure_end: datetime | None
-    # Fim da última suspensão do PC (ADR 0015): o gate de 72h recomeça daí.
+    # Fim da última suspensão do PC (ADR 0015): o gate da Fase 0 recomeça daí.
     last_suspension_end: datetime | None = None
 
 

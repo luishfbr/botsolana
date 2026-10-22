@@ -162,7 +162,7 @@ dashboard:
   login_lockout_minutes: 15           # ...bloqueiam o login por este tempo
   heartbeat_stale_seconds: 90         # Batimento mais velho que isso: serviço parado
   refresh_seconds: 30                 # Atualização automática da aba Operação
-  gate_continuous_hours: 72           # Gate da Fase 0: coletor rodando 72h seguidas
+  gate_continuous_hours: 4            # Gate da Fase 0: coletor rodando 4h seguidas (ADR 0019)
   # Gate da Fase 2 (documento de requisitos), só exibido no painel; expectativa > 0 é fixa.
   paper_gate_min_trades: 50
   paper_gate_max_drawdown_pct: "30"

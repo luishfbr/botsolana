@@ -1,6 +1,6 @@
 """Regras puras da aba Operação: estado dos serviços e gate da Fase 0.
 
-Gate da Fase 0 ("coletor rodando 72h seguidas com lacunas registradas"; ADR 0014):
+Gate da Fase 0 ("coletor rodando N horas seguidas com lacunas registradas"; ADRs 0014 e 0019):
 - conta o tempo de pé do processo do coletor, desde o último início;
 - zera quando o coletor reinicia (inclusive depois de uma parada inesperada) ou
   fica congelado com o PC em repouso (lacuna de suspensão; ADR 0015);
