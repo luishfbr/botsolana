@@ -369,12 +369,23 @@ class RugCheckConfig(_Frozen):
     _https = field_validator("base_url")(_require_https)
 
 
+class JupiterConfig(_Frozen):
+    """Cotação do agregador sem executar (RF3.2; ADR 0021). Sem chave por enquanto."""
+
+    base_url: str
+    max_requests_per_minute: int = Field(ge=1, le=60)
+    timeout_seconds: int = Field(ge=1, le=60)
+
+    _https = field_validator("base_url")(_require_https)
+
+
 class ProvidersConfig(_Frozen):
     pumpportal: PumpPortalConfig
     dexscreener: DexScreenerConfig
     sol_brl: SolBrlConfig
     helius: HeliusConfig
     rugcheck: RugCheckConfig
+    jupiter: JupiterConfig
 
 
 class FiscalConfig(_Frozen):

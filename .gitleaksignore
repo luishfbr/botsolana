@@ -1,0 +1,3 @@
+# Falsos positivos revisados. Cada linha ignora um achado exato (arquivo:regra:linha).
+# ammKey é o endereço público do pool na resposta do Jupiter, não uma chave de API.
+tests/unit/providers/fixtures/jupiter_order_buy.json:generic-api-key:1

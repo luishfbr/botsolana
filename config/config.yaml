@@ -149,6 +149,12 @@ providers:
     cache_seconds: 300                # Relatório reaproveitado por 5 min por token
     timeout_seconds: 20               # Relatórios de tokens grandes passam de 1 MB
 
+  jupiter:
+    # Cotação sem executar (RF3.2; ADR 0021): GET {base}/order sem `taker`. Sem chave.
+    base_url: "https://api.jup.ag/swap/v2"
+    max_requests_per_minute: 30       # Sem chave o limite é menor e não documentado; ver ADR 0021
+    timeout_seconds: 10
+
 fiscal:
   monthly_exempt_sales_limit_brl: "35000.00"
   alert_thresholds_pct: ["50", "80", "100"]
