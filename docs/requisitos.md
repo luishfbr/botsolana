@@ -46,7 +46,7 @@ Se qualquer meta não for atingida, o paper trading continua ou a estratégia é
 São quatro fases em sequência, cada uma com um gate que precisa ser cumprido antes da próxima. As durações são estimativas; os gates mandam.
 
 1. **Fase 0 — Fundação (semana 1).** Estrutura do projeto, Docker, banco de dados, coletor (RF1) e painel básico de P&L/IR (RF6).
-   - Gate: coletor rodando 72h seguidas com lacunas registradas e painel lendo transações de uma carteira de teste.
+   - Gate: coletor rodando 4h seguidas (ADR 0019) com lacunas registradas e painel lendo transações de uma carteira de teste.
 2. **Fase 1 — Screener e alertas (semana 2).** RF2 e RF5 sobre os dados coletados.
    - Gate: screener avaliou ≥ 200 tokens e o autor revisou manualmente uma amostra de aprovados e reprovados.
 3. **Fase 2 — Paper trading (≥ 20 dias de janela de coleta; ver ADR 0006).** RF3 com banca fictícia de R$ 200 e as regras completas.
