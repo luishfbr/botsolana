@@ -77,7 +77,7 @@ Todos os parâmetros ficam num arquivo de configuração, nunca espalhados no c�
 
 **Regras de entrada**
 
-1. O token passou em todos os critérios eliminatórios do screener (ver Requisitos funcionais).
+1. O token passou em todos os critérios eliminatórios do screener (ver Requisitos funcionais) e no sinal de entrada configurado (ADR 0021).
 2. Há capital livre, posições abertas < 4 e trades do dia < 5.
 3. O limite de perda diária não foi atingido.
 4. A cotação do agregador mostra impacto de preço abaixo do limite configurado (sugestão inicial: 2%).
@@ -140,7 +140,7 @@ Critérios de pontuação (ranking entre os aprovados): idade do token, crescime
 - RF4.5 Limites de banca codificados de forma que nenhuma configuração os ultrapasse.
 - RF4.6 Kill switch acessível pelo painel e pelo Telegram.
 
-**RF5 — Alertas (Telegram)**
+**RF5 — Alertas (Telegram)** — adiado para a Fase 3 (ADR 0017 e ADR 0021).
 
 - RF5.1 Token aprovado no screener.
 - RF5.2 Entrada e saída de posição, com motivo da saída.
