@@ -117,6 +117,7 @@ Critérios eliminatórios, todos obrigatórios:
 - RF2.5 Participação da carteira do criador abaixo do limite.
 - RF2.6 Sem indício de bundle ou rede de insiders: carteiras coordenadas não podem concentrar o supply (detecção de insiders do RugCheck; ADR 0010).
 - RF2.8 Sem extensões Token-2022 fora da lista permitida (hoje só as de metadados): extensões como delegado permanente, hook ou taxa de transferência e conta congelada por padrão permitem tomar ou travar os tokens dos holders (ADR 0013).
+- RF2.9 Dados de mercado recentes: o snapshot usado na avaliação não pode passar da idade máxima configurada na hora da decisão (ADR 0020).
 
 Critérios de pontuação (ranking entre os aprovados): idade do token, crescimento de holders, volume em relação à liquidez, relatório de ferramenta externa (ex.: RugCheck).
 
