@@ -165,6 +165,25 @@ class ExitConfig(_Frozen):
         return self
 
 
+class CostsConfig(_Frozen):
+    """Custos estimados de cada execução simulada (RF3.3; ADR 0022)."""
+
+    network_fee_lamports: int = Field(ge=0)
+    signatures_per_tx: int = Field(ge=1)
+    priority_fee_sol: StrictDecimal
+    token_account_rent_sol: StrictDecimal
+    slippage_penalty_pct: StrictDecimal
+
+    @model_validator(mode="after")
+    def _ranges(self) -> Self:
+        if self.priority_fee_sol < 0:
+            raise ValueError("priority_fee_sol não pode ser negativa")
+        if self.token_account_rent_sol <= 0:
+            raise ValueError("token_account_rent_sol deve ser positivo")
+        _percent(self.slippage_penalty_pct, "slippage_penalty_pct", allow_zero=True)
+        return self
+
+
 class SnapshotTier(_Frozen):
     until_age_hours: int = Field(ge=1)
     interval_seconds: int = Field(ge=10)
@@ -460,6 +479,7 @@ class AppConfig(_Frozen):
     bankroll: BankrollConfig
     entry: EntryConfig
     exit: ExitConfig
+    costs: CostsConfig
     screener: ScreenerConfig
     collector: CollectorConfig
     providers: ProvidersConfig

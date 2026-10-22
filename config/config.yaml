@@ -30,6 +30,13 @@ exit:                             # Hipóteses iniciais, calibradas no paper tra
   emergency_liquidity_drop_pct: "50.0"
   emergency_liquidity_window_minutes: 5   # "Janela curta" do documento (ADR 0003)
 
+costs:                            # RF3.3 (ADR 0022): estimativas por execução simulada
+  network_fee_lamports: 5000     # Taxa base por assinatura (fixa no protocolo)
+  signatures_per_tx: 1
+  priority_fee_sol: "0.0001"     # ~0,5% de uma posição de R$ 10; recalibrar na Fase 3
+  token_account_rent_sol: "0.00203928"  # Conta de token (165 bytes); devolvida ao fechar a conta
+  slippage_penalty_pct: "1.0"    # Por lado, sobre o valor em SOL da execução (slippage/MEV)
+
 screener:
   # Critérios eliminatórios (RF2; ADR 0010). Hipóteses iniciais escolhidas pelo autor em
   # 21/10/2026 a partir dos primeiros 73 tokens; calibradas com a revisão manual da Fase 1.
