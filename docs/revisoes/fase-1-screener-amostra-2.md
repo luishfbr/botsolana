@@ -1,7 +1,7 @@
 # Revisão do screener — amostra 2 (versão 2)
 
 - **Data da revisão:** 22/10/2026
-- **Revisor:** Claude, a pedido de Luis Henrique. Conferência do autor: _pendente_
+- **Revisor:** Claude, a pedido de Luis Henrique. Conferência do autor: confirmada em 22/10/2026
 - **Amostra:** `/screener/sample.csv?seed=1`, com 20 aprovados e 20 nunca aprovados, baixada às 15:19 (Brasília). A amostra só sorteia tokens da versão atual, então não repete a amostra 1.
 - **Versão do screener:** `2+1191b5cc` (liquidez pelo SOL do pool, ADR 0016), no ar desde 22/10 09:47 (Brasília)
 - **Tokens avaliados até a data:** 222 pela versão 2 (113 aprovados ao menos uma vez), contados às 15:27 (Brasília). Gate: ≥ 200.
