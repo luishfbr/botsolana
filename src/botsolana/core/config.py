@@ -186,6 +186,17 @@ class CostsConfig(_Frozen):
         return self
 
 
+class PaperConfig(_Frozen):
+    """Serviço de paper trading (RF3; ADR 0024)."""
+
+    # ADR 0021: sinal de entrada depois do screener; novos sinais entram por ADR.
+    entry_signal: Literal["screener_only"]
+    # Só a primeira aprovação, e só se for recente: um reinício não entra em aprovação velha.
+    max_approval_age_seconds: int = Field(ge=10, le=600)
+    # Checagem de saídas e entradas (ADR 0023).
+    tick_seconds: int = Field(ge=5, le=300)
+
+
 class SnapshotTier(_Frozen):
     until_age_hours: int = Field(ge=1)
     interval_seconds: int = Field(ge=10)
@@ -482,6 +493,7 @@ class AppConfig(_Frozen):
     entry: EntryConfig
     exit: ExitConfig
     costs: CostsConfig
+    paper: PaperConfig
     screener: ScreenerConfig
     collector: CollectorConfig
     providers: ProvidersConfig

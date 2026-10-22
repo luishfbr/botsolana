@@ -20,6 +20,7 @@ async def test_operations_marks_missing_expected_service() -> None:
     assert [(s.name, s.state.value) for s in view.services] == [
         ("collector", "missing"),
         ("screener", "missing"),
+        ("paper", "missing"),
     ]
     assert view.gate.blocker is not None
     assert view.window is not None  # janela de 21/10 a 27/10 do config.yaml

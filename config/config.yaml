@@ -38,6 +38,11 @@ costs:                            # RF3.3 (ADR 0022): estimativas por execução
   token_account_rent_sol: "0.00203928"  # Conta de token (165 bytes); devolvida ao fechar a conta
   slippage_penalty_pct: "1.0"    # Por lado, sobre o valor em SOL da execução (slippage/MEV)
 
+paper:                            # Serviço de paper trading (RF3; ADR 0024)
+  entry_signal: "screener_only"  # ADR 0021: troca por ADR depois da H1
+  max_approval_age_seconds: 60   # Só entra em primeira aprovação com até 60 s
+  tick_seconds: 30               # Checa saídas e entradas a cada 30 s (ADR 0023)
+
 screener:
   # Critérios eliminatórios (RF2; ADR 0010). Hipóteses iniciais escolhidas pelo autor em
   # 21/10/2026 a partir dos primeiros 73 tokens; calibradas com a revisão manual da Fase 1.

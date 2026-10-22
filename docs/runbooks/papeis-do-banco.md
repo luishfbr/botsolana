@@ -8,6 +8,7 @@ Cada serviço entra no banco com um papel próprio, com o mínimo de permissões
 | `botsolana_collector` | `collector` | Gravar tokens, snapshots, lacunas, batimento, uso dos provedores e carteira de teste |
 | `botsolana_dashboard` | `dashboard` | Só ler |
 | `botsolana_screener` | `screener` | Ler tokens e snapshots; gravar avaliações e o próprio batimento (ADR 0012) |
+| `botsolana_paper` | `paper` | Ler tokens, snapshots e avaliações; gravar posições, execuções, custos, eventos da banca e o próprio batimento; fechar posições (ADR 0024) |
 
 Nenhum papel tem `DELETE`: o histórico nunca é apagado (RF1.4).
 

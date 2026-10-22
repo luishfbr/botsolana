@@ -53,6 +53,7 @@ services:
       - db_collector_password
       - db_dashboard_password
       - db_screener_password
+      - db_paper_password
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./docker/postgres/initdb.d:/docker-entrypoint-initdb.d:ro
@@ -172,6 +173,30 @@ services:
       retries: 3
       start_period: 30s
 
+  # Paper trading (RF3; ADR 0024): lê aprovações, cota no Jupiter, grava a banca simulada.
+  # Sem carteira e sem chave: a saída é só para o Jupiter e a cotação SOL/BRL.
+  paper:
+    <<: [*hardening, *app]
+    command: ["botsolana.paper"]
+    environment:
+      <<: *app-env
+      BOTSOLANA_DB_USER: botsolana_paper
+      BOTSOLANA_DB_PASSWORD_SECRET: db_paper_password
+    secrets:
+      - db_paper_password
+    networks:
+      - backend
+      - egress
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-m", "botsolana.core.health", "paper"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
 networks:
   backend:
     internal: true
@@ -199,6 +224,8 @@ secrets:
     file: ./secrets/db_dashboard_password
   db_screener_password:
     file: ./secrets/db_screener_password
+  db_paper_password:
+    file: ./secrets/db_paper_password
   helius_api_key:
     file: ./secrets/helius_api_key
   dashboard_password_hash:

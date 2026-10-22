@@ -24,13 +24,12 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from botsolana.core.config import DexScreenerConfig
 from botsolana.core.logging import get_logger
-from botsolana.core.solana import SolanaAddress
+from botsolana.core.solana import WSOL_MINT, SolanaAddress
 from botsolana.providers.base import MarketSnapshot
 from botsolana.providers.http import RateLimiter, get_json
 
 log = get_logger(__name__)
 
-WSOL_MINT = "So11111111111111111111111111111111111111112"
 PROVIDER = "dexscreener"
 
 

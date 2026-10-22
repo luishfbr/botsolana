@@ -1,7 +1,7 @@
 #!/bin/sh
 # Cria o papel de um serviço novo num banco que JÁ EXISTE (ADR 0012).
 #
-# Uso:  sh scripts/create_db_role.sh screener
+# Uso:  sh scripts/create_db_role.sh screener|paper
 #
 # Num banco novo isto não é necessário: docker/postgres/initdb.d/01-roles.sh cria
 # todos os papéis. Mas esse script só roda na criação do volume, e o dono do
@@ -18,8 +18,8 @@ set -eu
 
 service="${1:-}"
 case "$service" in
-    screener) ;;
-    *) echo "uso: sh scripts/create_db_role.sh screener" >&2; exit 2 ;;
+    screener|paper) ;;
+    *) echo "uso: sh scripts/create_db_role.sh screener|paper" >&2; exit 2 ;;
 esac
 
 role="botsolana_${service}"

@@ -7,6 +7,9 @@ from typing import Annotated
 
 from pydantic import AfterValidator
 
+# SOL embrulhado: o lado SOL dos pares de DEX e das trocas no agregador.
+WSOL_MINT = "So11111111111111111111111111111111111111112"
+
 _BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 _ADDRESS = re.compile(rf"^[{_BASE58}]{{32,44}}$")
 _SIGNATURE = re.compile(rf"^[{_BASE58}]{{64,88}}$")
