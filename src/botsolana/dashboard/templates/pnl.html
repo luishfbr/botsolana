@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% from "_chart.html" import chart %}
+{% block title %}P&amp;L{% endblock %}
+{% block content %}
+<div class="heading">
+  <h1>P&amp;L</h1>
+  <nav class="tabs" aria-label="Modo">
+    <a href="/pnl?mode=paper" {% if view.mode == "paper" %}aria-current="page"{% endif %}>Simulado</a>
+    <a href="/pnl?mode=real" {% if view.mode == "real" %}aria-current="page"{% endif %}>Real</a>
+  </nav>
+  <a class="button" href="/pnl/trades.csv?mode={{ view.mode.value }}" download>Exportar CSV</a>
+</div>
+
+{% set p = view.performance %}
+<div class="cards">
+  <article class="card"><h2>Operações fechadas</h2><p class="big">{{ p.trades | number }}</p><p class="muted">{{ view.open | length }} aberta(s)</p></article>
+  <article class="card"><h2>Taxa de acerto</h2><p class="big">{{ p.win_rate_pct | pct }}</p><p class="muted">{{ p.wins | number }} com resultado positivo</p></article>
+  <article class="card"><h2>Expectativa por trade</h2><p class="big {{ 'pos' if p.expectancy and p.expectancy > 0 else 'neg' if p.expectancy }}">{{ p.expectancy | brl }}</p><p class="muted">já com custos</p></article>
+  <article class="card"><h2>Resultado total</h2><p class="big {{ 'pos' if p.total > 0 else 'neg' if p.total < 0 }}">{{ p.total | brl }}</p></article>
+  <article class="card"><h2>Drawdown máximo</h2><p class="big">{{ view.drawdown.pct | pct if view.drawdown else "—" }}</p>{% if view.drawdown %}<p class="muted">de {{ view.drawdown.peak | brl }} a {{ view.drawdown.trough | brl }}</p>{% endif %}</article>
+</div>
+
+{% if view.mode == "paper" %}
+{% set g = view.gate %}
+<article class="card wide">
+  <h2>Gate da Fase 2 {% if g.passed %}<span class="status ok">● Atingido</span>{% endif %}</h2>
+  <ul class="checklist">
+    <li class="{{ 'ok' if g.trades_ok else 'pending' }}">≥ {{ g.min_trades }} operações ({{ p.trades }})</li>
+    <li class="{{ 'ok' if g.expectancy_ok else 'pending' }}">Expectativa &gt; 0 após custos ({{ p.expectancy | brl }})</li>
+    <li class="{{ 'ok' if g.drawdown_ok else 'pending' }}">Drawdown ≤ {{ g.max_drawdown_pct | pct(0) }} ({{ view.drawdown.pct | pct if view.drawdown else "sem dados" }})</li>
+  </ul>
+</article>
+{% endif %}
+
+<article class="card wide">
+  <h2>Curva da banca</h2>
+  {{ chart("bankroll-data", view.bankroll_chart, "line", "Saldo da banca ao longo do tempo") }}
+</article>
+
+<article class="card wide">
+  <h2>Posições abertas</h2>
+  {% if view.open %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>#</th><th>Token</th><th>Aberta em</th><th class="num">Tokens</th><th class="num">Preço efetivo</th><th class="num">Investido</th><th class="num">Custos</th></tr></thead>
+    <tbody>
+    {% for r in view.open %}
+      <tr>
+        <td>{{ r.trade.id }}</td>
+        <td><span title="{{ r.trade.mint }}">{{ r.trade.symbol or r.trade.mint[:6] ~ "…" }}</span></td>
+        <td>{{ r.trade.opened_at | local_time }}</td>
+        <td class="num">{{ r.tokens_held | number(2) }}</td>
+        <td class="num">{{ r.buy.avg_price_sol | sol(12) }}</td>
+        <td class="num">{{ r.buy.sol | sol }}<br><span class="muted">{{ r.buy.brl | brl }}</span></td>
+        <td class="num">{{ r.costs_sol | sol }}<br><span class="muted">{{ r.costs_brl | brl }}</span></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="muted">Nenhuma posição aberta. As operações aparecem aqui a partir da Fase 2 (paper trading).</p>
+  {% endif %}
+</article>
+
+<article class="card wide">
+  <h2>Histórico e diário de trades</h2>
+  {% if view.closed %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>#</th><th>Token</th><th>Fechada em</th><th>Saída</th><th class="num">Entrada</th><th class="num">Saída</th><th class="num">Custos</th><th class="num">Resultado</th></tr></thead>
+    <tbody>
+    {% for r in view.closed %}
+      <tr>
+        <td>{{ r.trade.id }}</td>
+        <td><span title="{{ r.trade.mint }}">{{ r.trade.symbol or r.trade.mint[:6] ~ "…" }}</span></td>
+        <td>{{ r.trade.closed_at | local_time }}</td>
+        <td>{{ EXIT_REASONS.get(r.trade.exit_reason, "—") }}</td>
+        <td class="num">{{ r.buy.sol | sol }}<br><span class="muted">{{ r.buy.avg_price_sol | sol(12) }}</span></td>
+        <td class="num">{{ r.sell.sol | sol }}<br><span class="muted">{{ r.sell.avg_price_sol | sol(12) }}</span></td>
+        <td class="num">{{ r.costs_sol | sol }}{% if r.has_estimates %} <span class="muted" title="Inclui custos estimados">*</span>{% endif %}</td>
+        <td class="num {{ 'pos' if r.result_brl > 0 else 'neg' if r.result_brl < 0 }}">{{ r.result_brl | brl }}<br><span class="muted">{{ r.result_sol | sol }}</span></td>
+      </tr>
+      <tr class="journal">
+        <td></td>
+        <td colspan="7">
+          <details>
+            <summary>Diário: motivo da entrada, checklist e custos</summary>
+            <p><strong>Entrada:</strong> {{ r.trade.entry_reason or "—" }}</p>
+            {% if r.trade.criteria %}
+            <ul class="criteria">
+              {% for name, item in r.trade.criteria.items() %}
+              <li><code>{{ name }}</code>: {{ item }}</li>
+              {% endfor %}
+            </ul>
+            {% else %}
+            <p class="muted">Sem checklist do screener vinculado.</p>
+            {% endif %}
+            <p><strong>Custos:</strong>
+              {% for kind, value in r.costs_by_kind.items() %}{{ COST_KINDS[kind] }} {{ value | sol(9) }}{% if not loop.last %} · {% endif %}{% else %}nenhum{% endfor %}
+            </p>
+          </details>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="muted">* inclui custos estimados (simulação ou antes da confirmação). Valores em R$ pela cotação de cada execução.</p>
+  {% else %}
+  <p class="muted">Nenhuma operação fechada.</p>
+  {% endif %}
+</article>
+
+<article class="card wide notice">
+  <p><strong>Ainda não disponível:</strong> comparação simulado × real (RF6.3) e contador fiscal mensal (RF6.4). Os dois entram quando existirem dados reais e o módulo fiscal.</p>
+</article>
+{% endblock %}

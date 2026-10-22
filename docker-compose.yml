@@ -1,0 +1,205 @@
+# botsolana — orquestração local (Fases 0 a 2) e na VPS (Fase 3).
+#
+# Primeira vez:
+#   uv run python scripts/generate_secrets.py
+#   docker compose up -d
+#
+# Segurança (CLAUDE.md §6):
+#   - Nenhuma porta do banco é publicada no host.
+#   - A rede "backend" é interna: sem acesso à internet.
+#   - Segredos só como Docker secrets (arquivos em ./secrets), nunca em `environment`.
+
+name: botsolana
+
+x-app: &app
+  build:
+    context: .
+    dockerfile: docker/Dockerfile
+  image: botsolana:local
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop: [ALL]
+  environment: &app-env
+    BOTSOLANA_DB_HOST: db
+    BOTSOLANA_DB_NAME: botsolana
+    TZ: UTC
+
+x-hardening: &hardening
+  security_opt:
+    - no-new-privileges:true
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "5"
+
+services:
+  db:
+    <<: *hardening
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: botsolana
+      # *_FILE aponta para o arquivo do secret; a senha não fica em variável.
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_admin_password
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=scram-sha-256"
+      TZ: UTC
+      PGTZ: UTC
+    secrets:
+      - db_admin_password
+      - db_owner_password
+      - db_collector_password
+      - db_dashboard_password
+      - db_screener_password
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/initdb.d:/docker-entrypoint-initdb.d:ro
+    networks:
+      - backend
+    # Sistema de arquivos só leitura; só os diretórios que o Postgres precisa são graváveis.
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/run/postgresql
+    # Remove todas as capabilities e devolve só as que o entrypoint oficial usa
+    # para ajustar permissões do volume antes de baixar para o usuário postgres.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    shm_size: 256mb
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d botsolana"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  # Aplica as migrações e termina. Roda antes de qualquer serviço que use o banco.
+  migrate:
+    <<: [*hardening, *app]
+    restart: "no"
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      <<: *app-env
+      BOTSOLANA_DB_USER: botsolana_owner
+      BOTSOLANA_DB_PASSWORD_SECRET: db_owner_password
+    secrets:
+      - db_owner_password
+    networks:
+      - backend
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Coletor (RF1): detecta migrações, grava snapshots e dados on-chain (Helius) e
+  # registra lacunas. Precisa de internet (rede "egress") para falar com os
+  # provedores; usa o papel botsolana_collector.
+  collector:
+    <<: [*hardening, *app]
+    command: ["botsolana.collector"]
+    environment:
+      <<: *app-env
+      BOTSOLANA_DB_USER: botsolana_collector
+      BOTSOLANA_DB_PASSWORD_SECRET: db_collector_password
+    secrets:
+      - db_collector_password
+      - helius_api_key
+    networks:
+      - backend
+      - egress
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-m", "botsolana.core.health", "collector"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  # Painel (RF6; ADR 0008): só leitura, protegido por senha. Publicado SÓ em
+  # 127.0.0.1 no host; acesso remoto por túnel SSH (docs/runbooks/painel.md).
+  # No host: 8090 (a 8080 costuma estar ocupada por outros projetos). No
+  # container: 8080, que tem de bater com `dashboard.port` no config.yaml.
+  dashboard:
+    <<: [*hardening, *app]
+    command: ["botsolana.dashboard"]
+    environment:
+      <<: *app-env
+      BOTSOLANA_DB_USER: botsolana_dashboard
+      BOTSOLANA_DB_PASSWORD_SECRET: db_dashboard_password
+    secrets:
+      - db_dashboard_password
+      - dashboard_password_hash
+    networks:
+      - backend
+      - frontend
+    ports:
+      - "127.0.0.1:8090:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-m", "botsolana.dashboard.health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  # Screener (RF2; ADR 0010 e ADR 0012): avalia os tokens jovens e grava em
+  # screener_results. Precisa de internet só para o RugCheck (sem chave).
+  # Banco que já existia antes do papel: docs/runbooks/papeis-do-banco.md.
+  screener:
+    <<: [*hardening, *app]
+    command: ["botsolana.screener"]
+    environment:
+      <<: *app-env
+      BOTSOLANA_DB_USER: botsolana_screener
+      BOTSOLANA_DB_PASSWORD_SECRET: db_screener_password
+    secrets:
+      - db_screener_password
+    networks:
+      - backend
+      - egress
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-m", "botsolana.core.health", "screener"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+networks:
+  backend:
+    internal: true
+  # Saída para a internet, só para os serviços que falam com provedores externos.
+  egress: {}
+  # Só para publicar a porta do painel (rede interna não publica portas). Sem
+  # masquerade, o container não sai para a internet num Docker Linux (VPS); a
+  # conexão de entrada funciona. O Docker Desktop (Mac) ignora esta opção: lá a
+  # saída continua possível. O painel não faz nenhuma chamada externa.
+  frontend:
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"
+
+volumes:
+  pgdata:
+
+secrets:
+  db_admin_password:
+    file: ./secrets/db_admin_password
+  db_owner_password:
+    file: ./secrets/db_owner_password
+  db_collector_password:
+    file: ./secrets/db_collector_password
+  db_dashboard_password:
+    file: ./secrets/db_dashboard_password
+  db_screener_password:
+    file: ./secrets/db_screener_password
+  helius_api_key:
+    file: ./secrets/helius_api_key
+  dashboard_password_hash:
+    file: ./secrets/dashboard_password_hash

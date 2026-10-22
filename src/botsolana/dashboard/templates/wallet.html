@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Carteira de teste{% endblock %}
+{% block content %}
+<h1>Carteira de teste</h1>
+{% if not view.address %}
+<article class="card">
+  <p>Nenhuma carteira configurada. Coloque o <strong>endereço público</strong> em <code>collector.test_wallet.address</code> no <code>config/config.yaml</code> e reinicie o coletor.</p>
+  <p class="muted">Nunca coloque a chave privada nem a frase de recuperação.</p>
+</article>
+{% else %}
+<p class="muted mono">{{ view.address }}</p>
+<div class="cards">
+  <article class="card"><h2>Transações</h2><p class="big">{{ view.rows | length | number }}</p><p class="muted">últimas importadas</p></article>
+  <article class="card"><h2>Variação de SOL</h2><p class="big">{{ view.total_sol | sol }}</p><p class="muted">já com as taxas</p></article>
+  <article class="card"><h2>Taxas pagas</h2><p class="big">{{ view.total_fees_sol | sol }}</p></article>
+</div>
+<article class="card wide">
+  {% if view.rows %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Horário</th><th>Situação</th><th class="num">SOL</th><th class="num">R$</th><th class="num">Taxa</th><th>Tokens</th><th>Assinatura</th></tr></thead>
+    <tbody>
+    {% for t in view.rows %}
+      <tr>
+        <td>{{ t.block_time | local_time }}</td>
+        <td>{{ "ok" if t.succeeded else "falhou" }}</td>
+        <td class="num">{{ t.sol_delta | sol(9) }}</td>
+        <td class="num">{{ t.sol_delta_brl | brl }}</td>
+        <td class="num">{{ t.fee_sol | sol(9) }}</td>
+        <td>{% for d in t.token_deltas %}<span class="mono" title="{{ d.mint }}">{{ d.mint[:4] }}…</span> {{ d.delta }}{% if not loop.last %}<br>{% endif %}{% else %}—{% endfor %}</td>
+        <td class="mono" title="{{ t.signature }}">{{ t.signature[:10] }}…</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="muted">Valores em R$ pela cotação do momento da importação.</p>
+  {% else %}
+  <p class="muted">Nenhuma transação importada ainda. A importação roda a cada {{ (view.poll_seconds // 60) }} min.</p>
+  {% endif %}
+</article>
+{% endif %}
+{% endblock %}

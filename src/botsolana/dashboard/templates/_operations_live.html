@@ -1,0 +1,96 @@
+{% from "_chart.html" import chart %}
+<section id="live" hx-get="/operations/live" hx-trigger="every {{ dashboard.refresh_seconds }}s" hx-swap="outerHTML">
+  <p class="muted updated">Atualizado em {{ view.now | local_time }} · a cada {{ dashboard.refresh_seconds }} s</p>
+
+  <div class="cards">
+    {% for s in view.services %}
+    <article class="card">
+      <h2>Serviço {{ s.name }}</h2>
+      {% if s.state == "running" %}
+      <p class="status ok">● Rodando</p>
+      {% elif s.state == "stale" %}
+      <p class="status bad">● Sem batimento há {{ s.age | duration }}</p>
+      {% else %}
+      <p class="status bad">● Nunca registrou batimento</p>
+      {% endif %}
+      {% if s.heartbeat %}
+      <p class="muted">No ar desde {{ s.heartbeat.started_at | local_time }} · v{{ s.heartbeat.version }}</p>
+      {% endif %}
+    </article>
+    {% endfor %}
+
+    <article class="card">
+      <h2>Janela de coleta</h2>
+      {% if view.window %}
+      <p class="status ok">● Ativa até {{ view.window.end | local_time }}</p>
+      {% else %}
+      <p class="status warn">● Fora da janela: só dados de mercado</p>
+      {% endif %}
+      <p class="muted">
+        {% if view.next_window %}Próxima: {{ view.next_window.start | local_time }} a {{ view.next_window.end | local_time }}{% else %}Nenhuma janela futura no config.yaml{% endif %}
+      </p>
+    </article>
+
+    <article class="card">
+      <h2>Tokens</h2>
+      <p class="big">{{ view.tokens.alive | number }} <span class="muted">vivos</span></p>
+      <p class="muted">{{ view.tokens.total | number }} detectados no total</p>
+    </article>
+  </div>
+
+  <article class="card wide">
+    <h2>Gate da Fase 0: {{ view.gate.target_hours }}h seguidas</h2>
+    <div class="progress">
+      <progress max="100" value="{{ view.gate.pct }}" aria-label="Progresso do gate"></progress>
+      <strong>{{ view.gate.continuous | duration }}</strong> de {{ view.gate.target_hours }}h
+      {% if view.gate.reached %}<span class="status ok">● Atingido</span>{% endif %}
+    </div>
+    {% if view.gate.blocker %}
+    <p class="status bad">Contagem parada: {{ view.gate.blocker }}</p>
+    {% elif view.gate.since %}
+    <p class="muted">Coletor de pé desde {{ view.gate.since | local_time }}. Lacunas de provedor e pausas planejadas ficam registradas, mas não zeram a contagem (ADR 0014).</p>
+    {% endif %}
+  </article>
+
+  <div class="cards two">
+    <article class="card">
+      <h2>Atividade por hora (últimas 48h)</h2>
+      {{ chart("activity-data", view.activity_chart, "bar", "Snapshots e tokens detectados por hora") }}
+    </article>
+    <article class="card">
+      <h2>Créditos da Helius</h2>
+      <p>
+        Hoje: <strong>{{ (view.helius.today.credits if view.helius.today else 0) | number }}</strong> ·
+        Ciclo desde {{ view.helius.cycle_start.strftime("%d/%m") }}: <strong>{{ view.helius.month_credits | number }}</strong> de {{ view.helius.monthly_limit | number }}
+        ({{ view.helius.month_pct | pct }}; reserva de {{ view.helius.reserve_pct | pct(0) }})
+      </p>
+      {{ chart("usage-data", view.usage_chart, "bar", "Créditos da Helius por dia") }}
+    </article>
+  </div>
+
+  <article class="card wide">
+    <h2>Lacunas</h2>
+    {% if view.gaps.open %}
+    <p class="status warn">{{ view.gaps.open | length }} aberta(s)</p>
+    {% endif %}
+    {% if view.gaps.recent %}
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Componente</th><th>Início</th><th>Fim</th><th>Motivo</th></tr></thead>
+      <tbody>
+      {% for g in view.gaps.recent %}
+        <tr class="{{ 'open' if g.ended_at is none }}">
+          <td>{{ g.component }}</td>
+          <td>{{ g.started_at | local_time }}</td>
+          <td>{{ g.ended_at | local_time if g.ended_at else "aberta" }}</td>
+          <td>{{ "pausa planejada" if g.reason == "planned_pause" else g.reason }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}
+    <p class="muted">Nenhuma lacuna registrada.</p>
+    {% endif %}
+  </article>
+</section>

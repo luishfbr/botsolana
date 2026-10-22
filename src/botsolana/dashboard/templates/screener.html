@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}Screener{% endblock %}
+{% macro mark(outcome) -%}
+  {%- if outcome == "pass" -%}<span class="mark ok" title="passou">✓</span>
+  {%- elif outcome == "fail" -%}<span class="mark bad" title="reprovou">✗</span>
+  {%- elif outcome == "unknown" -%}<span class="mark warn" title="dado indisponível">?</span>
+  {%- else -%}<span class="mark muted" title="critério ainda não existia nesta avaliação">—</span>
+  {%- endif -%}
+{%- endmacro %}
+{% block content %}
+<div class="heading">
+  <h1>Screener</h1>
+  <nav class="tabs" aria-label="Filtro">
+    <a href="/screener?filter=all" {% if view.filter == "all" %}aria-current="page"{% endif %}>Todos</a>
+    <a href="/screener?filter=approved" {% if view.filter == "approved" %}aria-current="page"{% endif %}>Aprovados</a>
+    <a href="/screener?filter=rejected" {% if view.filter == "rejected" %}aria-current="page"{% endif %}>Nunca aprovados</a>
+  </nav>
+  <a class="button" href="/screener/sample.csv" download>Amostra para revisão (CSV)</a>
+</div>
+
+<div class="cards">
+  <article class="card"><h2>Tokens avaliados</h2><p class="big">{{ view.tokens | number }}</p><p class="muted">{{ view.evaluations | number }} avaliações na versão em uso{% if view.other_version_tokens %}; {{ view.other_version_tokens | number }} tokens só de versões anteriores ficam de fora{% endif %}</p></article>
+  <article class="card"><h2>Aprovados ao menos uma vez</h2><p class="big">{{ view.approved_tokens | number }}</p><p class="muted">{{ view.approval_pct | pct }} dos tokens</p></article>
+  <article class="card"><h2>Versão em uso</h2><p class="big mono">{{ view.version }}</p><p class="muted">regras + hash dos limites</p></article>
+</div>
+
+<article class="card wide">
+  <h2>Gate da Fase 1</h2>
+  <ul class="checklist">
+    <li class="{{ 'ok' if view.tokens >= view.gate_min_tokens else 'pending' }}">≥ {{ view.gate_min_tokens }} tokens avaliados ({{ view.tokens | number }}, {{ view.gate_pct | pct(0) }})</li>
+    <li class="pending">Revisão manual de {{ view.sample_size }} aprovados e {{ view.sample_size }} nunca aprovados: baixe a amostra, preencha <code>veredito</code> e <code>comentario</code> e registre em <code>docs/revisoes/fase-1-screener.md</code></li>
+  </ul>
+</article>
+
+<article class="card wide">
+  <h2>Motivos de reprovação</h2>
+  {% if view.reasons %}
+  <p class="muted">Critérios que bloquearam a última avaliação de cada token reprovado (um token pode ter mais de um).</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Critério</th><th class="num">Tokens</th></tr></thead>
+    <tbody>
+    {% for label, count in view.reasons %}
+      <tr><td>{{ label }}</td><td class="num">{{ count | number }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="muted">Nenhum token reprovado na última avaliação.</p>
+  {% endif %}
+</article>
+
+<article class="card wide">
+  <h2>Tokens</h2>
+  {% if view.rows %}
+  <p class="muted">Última avaliação de cada token, do mais recente para o mais antigo.
+    {% if view.shown > view.rows | length %}Mostrando {{ view.rows | length }} de {{ view.shown | number }}.{% endif %}
+    ✓ passou · ✗ reprovou · ? dado indisponível · — critério ainda não existia</p>
+  <div class="table-wrap">
+  <table class="screener">
+    <thead><tr>
+      <th>Token</th><th>Detectado</th><th>1ª aprovação</th><th>Agora</th>
+      {% for label in view.labels %}<th class="mark-col" title="{{ label }}">{{ label }}</th>{% endfor %}
+    </tr></thead>
+    <tbody>
+    {% for r in view.rows %}
+      {% set t = r.token %}
+      <tr>
+        <td><a href="/screener/token/{{ t.mint }}" title="{{ t.mint }}">{{ t.symbol or t.mint[:6] ~ "…" }}</a></td>
+        <td>{{ t.detected_at | local_time }}</td>
+        <td>{{ t.first_approved_at | local_time if t.first_approved_at else "—" }}</td>
+        <td><span class="status {{ 'ok' if t.last_approved else 'bad' }}">{{ "aprovado" if t.last_approved else "reprovado" }}</span></td>
+        {% for c in r.cells %}<td class="mark-col" title="{{ c.label }}: {{ c.value or '—' }} (limite {{ c.limit or '—' }})">{{ mark(c.outcome) }}</td>{% endfor %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="muted">Nenhum token neste filtro.</p>
+  {% endif %}
+</article>
+{% endblock %}

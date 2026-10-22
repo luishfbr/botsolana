@@ -37,7 +37,7 @@ O projeto é um sistema em Python que coleta dados de meme coins na Solana, filt
 | Expectativa por trade, após todos os custos | > 0 |
 | Drawdown máximo da banca simulada | ≤ 30% |
 | Divergência entre preço simulado e cotação real | registrada em 100% dos trades |
-| Dias sem falha do coletor | ≥ 90% do período |
+| Dias sem falha do coletor | ≥ 90% dos dias de janela de coleta (ADR 0006) |
 
 Se qualquer meta não for atingida, o paper trading continua ou a estratégia é revista. O calendário não aprova a fase seguinte; os números aprovam.
 
@@ -46,15 +46,15 @@ Se qualquer meta não for atingida, o paper trading continua ou a estratégia é
 São quatro fases em sequência, cada uma com um gate que precisa ser cumprido antes da próxima. As durações são estimativas; os gates mandam.
 
 1. **Fase 0 — Fundação (semana 1).** Estrutura do projeto, Docker, banco de dados, coletor (RF1) e painel básico de P&L/IR (RF6).
-   - Gate: coletor rodando 72h seguidas com lacunas registradas e painel lendo transações de uma carteira de teste.
+   - Gate: coletor rodando 4h seguidas (ADR 0019) com lacunas registradas e painel lendo transações de uma carteira de teste.
 2. **Fase 1 — Screener e alertas (semana 2).** RF2 e RF5 sobre os dados coletados.
    - Gate: screener avaliou ≥ 200 tokens e o autor revisou manualmente uma amostra de aprovados e reprovados.
-3. **Fase 2 — Paper trading (semanas 3 a 6).** RF3 com banca fictícia de R$ 200 e as regras completas.
+3. **Fase 2 — Paper trading (≥ 20 dias de janela de coleta; ver ADR 0006).** RF3 com banca fictícia de R$ 200 e as regras completas.
    - Gate: critério de sucesso da seção Visão geral (≥ 50 operações, expectativa > 0 após custos, drawdown ≤ 30%).
 4. **Fase 3 — Operação real (15 dias).** RF4 com R$ 200 reais, na VPS, em carteira exclusiva.
    - Encerramento: relatório comparando simulado × real e decisão de continuar, ajustar ou parar.
 
-Se o gate da Fase 2 não for atingido em 4 semanas, a estratégia é revisada e o paper trading recomeça; a Fase 3 não começa por prazo vencido.
+Se o gate da Fase 2 não for atingido em 20 dias de janela de coleta, a estratégia é revisada e o paper trading recomeça; a Fase 3 não começa por prazo vencido.
 
 ## Regras de negócio
 
@@ -88,7 +88,7 @@ Todos os parâmetros ficam num arquivo de configuração, nunca espalhados no c�
 1. **Corte de perda:** preço efetivo de venda −40% em relação à entrada.
 2. **Realização parcial:** ao atingir 2x, vende 50% da posição; o restante segue com corte de perda no preço de entrada.
 3. **Saída por tempo:** sem atingir 2x em 6 horas, vende tudo.
-4. **Saída de emergência:** queda de liquidez do pool acima de 50% em uma janela curta, ou mint/freeze authority reativada.
+4. **Saída de emergência:** queda de liquidez do pool acima de 50% em 5 minutos, ou mint/freeze authority reativada.
 5. **Kill switch:** comando manual que vende todas as posições e desliga o bot.
 
 Os percentuais de corte, alvo e tempo são hipóteses iniciais. O paper trading serve justamente para calibrá-los com dados.
@@ -99,11 +99,12 @@ O sistema tem seis módulos, construídos nesta ordem; cada um é útil sozinho 
 
 **RF1 — Coletor de dados**
 
-- RF1.1 Detectar tokens novos na Solana em tempo real (websocket ou API de indexador).
+- RF1.1 Detectar tokens novos na Solana em tempo real (websocket ou API de indexador). "Tokens novos" são os que migram do pump.fun para um pool de DEX, acompanhados desde a migração (ADR 0004).
 - RF1.2 Para cada token, gravar snapshots periódicos: preço, liquidez do pool, market cap, volume, número de holders e top holders.
-- RF1.3 Frequência de snapshot maior nas primeiras horas de vida do token e menor depois (ex.: 1 min nas primeiras 2h, 15 min até 48h).
+- RF1.3 Frequência de snapshot maior nas primeiras horas de vida do token e menor depois (1 min nas primeiras 2h, 15 min até 48h, 1h até 7 dias e 1 checagem por dia até a morte do token).
 - RF1.4 Manter o histórico de tokens que morreram (liquidez zerada); nada é apagado.
-- RF1.5 Registrar falhas e lacunas de coleta, com horário de início e fim.
+- RF1.5 Registrar falhas e lacunas de coleta, com horário de início e fim. Pausas planejadas fora da janela de coleta são registradas com o motivo `planned_pause` e não contam como falha.
+- RF1.6 Coletar em janelas: um bloco contínuo de dias por mês concentra a detecção de tokens novos e os dados on-chain (holders, top holders e autoridades). Fora da janela, só continuam os snapshots de mercado dos tokens já detectados. A detecção para 48h antes do fim da janela, e o paper trading não abre posições nas últimas 6h (ADR 0006).
 
 **RF2 — Screener (checklist automatizado)**
 
@@ -114,7 +115,9 @@ Critérios eliminatórios, todos obrigatórios:
 - RF2.3 Liquidez do pool acima do mínimo configurado.
 - RF2.4 Concentração dos 10 maiores holders abaixo do limite, **excluindo** pool de liquidez, corretoras e endereços de queima.
 - RF2.5 Participação da carteira do criador abaixo do limite.
-- RF2.6 Sem indício de bundle: poucas carteiras novas comprando no mesmo bloco do lançamento.
+- RF2.6 Sem indício de bundle ou rede de insiders: carteiras coordenadas não podem concentrar o supply (detecção de insiders do RugCheck; ADR 0010).
+- RF2.8 Sem extensões Token-2022 fora da lista permitida (hoje só as de metadados): extensões como delegado permanente, hook ou taxa de transferência e conta congelada por padrão permitem tomar ou travar os tokens dos holders (ADR 0013).
+- RF2.9 Dados de mercado recentes: o snapshot usado na avaliação não pode passar da idade máxima configurada na hora da decisão (ADR 0020).
 
 Critérios de pontuação (ranking entre os aprovados): idade do token, crescimento de holders, volume em relação à liquidez, relatório de ferramenta externa (ex.: RugCheck).
 
@@ -194,17 +197,18 @@ Cada módulo é um container independente: se o screener cair, o coletor continu
 
 ## Modelo de dados
 
-Sete tabelas cobrem o projeto; `trades` serve à simulação e à operação real, separadas pela coluna `modo`.
+Oito tabelas cobrem o projeto; `trades` serve à simulação e à operação real, separadas pela coluna `modo`. Cada compra ou venda é uma linha em `trade_fills` (ver ADR 0003).
 
 | Tabela | Uma linha por | Colunas principais |
 | --- | --- | --- |
-| `tokens` | token detectado | mint (contrato), nome, símbolo, criador, criado_em, pool, mint_authority, freeze_authority |
-| `token_snapshots` | token × momento | token, ts, preço_sol, liquidez_sol, market_cap, volume, holders, top10_pct_ajustado |
-| `screener_results` | token × avaliação | token, ts, resultado de cada critério, score, aprovado |
-| `trades` | operação | id, modo (paper/real), token, entrada_ts, saída_ts, qtd, preço_efetivo_entrada, preço_efetivo_saída, motivo_saída, tx_hash |
-| `trade_costs` | custo de uma operação | trade, tipo (rede, prioridade, agregador, aluguel, penalidade), valor_sol, valor_brl |
-| `bankroll_events` | movimento da banca | ts, modo, tipo (trade, taxa, pausa, stop), saldo_antes, saldo_depois |
-| `collector_gaps` | lacuna de coleta | início, fim, motivo |
+| `tokens` | token detectado | mint (contrato), nome, símbolo, criador, criado_em, pool, mint_authority, freeze_authority, morto_em |
+| `token_snapshots` | token × momento | token, ts, preço_sol, liquidez_sol, market_cap_sol, volume, holders, top10_pct_ajustado, cotação SOL/BRL |
+| `screener_results` | token × avaliação | token, ts, versão do screener, resultado de cada critério (JSONB), score, aprovado |
+| `trades` | posição | id, modo (paper/real), token, status, aberta_em, fechada_em, motivo_final, checklist que aprovou a entrada |
+| `trade_fills` | compra ou venda | posição, lado, motivo, qtd, sol, preço_cotado, preço_efetivo, impacto, rota, valor_brl, tx_hash |
+| `trade_costs` | custo de uma operação | posição, execução, tipo (rede, prioridade, agregador, pool, aluguel, devolução, penalidade), valor_sol, valor_brl |
+| `bankroll_events` | movimento da banca | ts, modo, tipo, variação e saldo antes/depois em SOL e BRL |
+| `collector_gaps` | lacuna de coleta | componente, início, fim, motivo |
 
 - Todo valor monetário é gravado em SOL e em BRL, com a cotação SOL/BRL usada.
 - Horários em UTC no banco; o painel exibe em horário de Brasília.
@@ -256,7 +260,7 @@ O maior risco é a simulação parecer melhor que a realidade; quase todas as mi
 
 **Questões em aberto**
 
-- [ ] Qual provedor de dados principal (ex.: Helius, Birdeye) após comparar limites gratuitos?
+- [x] Qual provedor de dados principal? → PumpPortal (detecção), DexScreener (mercado), Helius gratuito com orçamento (holders), Binance (SOL/BRL). Ver ADR 0004.
 - [ ] Qual corretora brasileira para Pix e compra de SOL, confirmada como autorizada ou em autorização no BC?
 - [ ] Os percentuais de corte (−40%), alvo (2x) e tempo (6h) são mantidos após o paper trading?
 - [ ] O valor por trade de R$ 10 se paga diante dos custos fixos medidos na simulação?

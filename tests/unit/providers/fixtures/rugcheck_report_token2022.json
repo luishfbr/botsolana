@@ -1,0 +1,185 @@
+{
+ "mint": "PrekqLJvJ3qVdXmBGDiexvwUTF4rLFDa6HWS4HJbw9S",
+ "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+ "tokenType": "",
+ "token": {
+  "mintAuthority": "WV9PJN7XTmTLVwbutCLFxp8TyePee6Xq5mRq6Fti5Wc",
+  "supply": 2595079309349,
+  "decimals": 9,
+  "isInitialized": true,
+  "freezeAuthority": "WV9PJN7XTmTLVwbutCLFxp8TyePee6Xq5mRq6Fti5Wc"
+ },
+ "token_extensions": {
+  "nonTransferable": false,
+  "transferFeeConfig": {
+   "transferFeeConfigAuthority": "WV9PJN7XTmTLVwbutCLFxp8TyePee6Xq5mRq6Fti5Wc",
+   "withdrawWithheldAuthority": "WV9PJN7XTmTLVwbutCLFxp8TyePee6Xq5mRq6Fti5Wc",
+   "withheldAmount": 4346650341,
+   "olderTransferFee": {
+    "epoch": 1043,
+    "maximumFee": 18446744073709551615,
+    "transferFeeBasisPoints": 300
+   },
+   "newerTransferFee": {
+    "epoch": 1050,
+    "maximumFee": 18446744073709551615,
+    "transferFeeBasisPoints": 100
+   }
+  },
+  "defaultAccountState": {
+   "state": 1
+  },
+  "permanentDelegate": {
+   "delegate": "WV9PJN7XTmTLVwbutCLFxp8TyePee6Xq5mRq6Fti5Wc"
+  },
+  "metadataPointer": {
+   "authority": "WV9PJN7XTmTLVwbutCLFxp8TyePee6Xq5mRq6Fti5Wc",
+   "metadataAddress": "PrekqLJvJ3qVdXmBGDiexvwUTF4rLFDa6HWS4HJbw9S"
+  },
+  "groupPointer": null,
+  "groupMemberPointer": null,
+  "tokenMetadata": {
+   "authority": "WV9PJN7XTmTLVwbutCLFxp8TyePee6Xq5mRq6Fti5Wc",
+   "mint": "PrekqLJvJ3qVdXmBGDiexvwUTF4rLFDa6HWS4HJbw9S",
+   "name": "Neuralink PreStocks",
+   "symbol": "NEURALINK",
+   "uri": "https://prestocks.com/metadata/neuralink.json",
+   "additionalMetadata": {}
+  },
+  "mintCloseAuthority": null,
+  "confidentialTransferMint": {
+   "authority": "WV9PJN7XTmTLVwbutCLFxp8TyePee6Xq5mRq6Fti5Wc",
+   "autoApproveNewAccounts": false,
+   "auditorElgamalPubkey": null
+  },
+  "interestBearingConfig": null,
+  "transferHook": {
+   "authority": "WV9PJN7XTmTLVwbutCLFxp8TyePee6Xq5mRq6Fti5Wc",
+   "programId": null
+  },
+  "confidentialTransferFeeConfig": {
+   "authority": "WV9PJN7XTmTLVwbutCLFxp8TyePee6Xq5mRq6Fti5Wc",
+   "withdrawWithheldAuthorityElgamalPubkey": "YIHVbuQq0xDvW8g8vW1enaIBxIdrm7v+7EyEiMaHDmM=",
+   "harvestToMintEnabled": true,
+   "withheldAmount": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+  },
+  "tokenGroup": null,
+  "tokenGroupMember": null,
+  "scaledUiAmountConfig": {
+   "authority": "WV9PJN7XTmTLVwbutCLFxp8TyePee6Xq5mRq6Fti5Wc",
+   "multiplier": 1,
+   "newMultiplierEffectiveTimestamp": 0,
+   "newMultiplier": 1
+  },
+  "pausableConfig": {
+   "authority": "WV9PJN7XTmTLVwbutCLFxp8TyePee6Xq5mRq6Fti5Wc",
+   "paused": false
+  }
+ },
+ "mintAuthority": {
+  "lamports": 1873794460,
+  "owner": "11111111111111111111111111111111",
+  "data": [
+   "",
+   "base64"
+  ],
+  "executable": false,
+  "rentEpoch": 18446744073709551615,
+  "space": 0
+ },
+ "freezeAuthority": {
+  "lamports": 1873794460,
+  "owner": "11111111111111111111111111111111",
+  "data": [
+   "",
+   "base64"
+  ],
+  "executable": false,
+  "rentEpoch": 18446744073709551615,
+  "space": 0
+ },
+ "creator": "WV9PJN7XTmTLVwbutCLFxp8TyePee6Xq5mRq6Fti5Wc",
+ "creatorBalance": 0,
+ "risks": [
+  {
+   "name": "Mint Authority still enabled",
+   "value": "",
+   "description": "More tokens can be minted by the owner",
+   "score": 50000,
+   "level": "danger"
+  },
+  {
+   "name": "Permanent Control Enabled",
+   "value": "",
+   "description": "The token creator can permanently control all tokens",
+   "score": 50000,
+   "level": "danger"
+  },
+  {
+   "name": "Freeze Authority still enabled",
+   "value": "",
+   "description": "Tokens can be frozen and prevented from trading",
+   "score": 25000,
+   "level": "danger"
+  },
+  {
+   "name": "Large Amount of LP Unlocked",
+   "value": "100.00%",
+   "description": "A large amount of LP tokens are unlocked, allowing the owner to remove liquidity at any point.",
+   "score": 11000,
+   "level": "danger"
+  },
+  {
+   "name": "Fee config enabled",
+   "value": "",
+   "description": "The owner can change the fees at any time",
+   "score": 200,
+   "level": "warn"
+  },
+  {
+   "name": "Mutable metadata",
+   "value": "",
+   "description": "Token metadata can be changed by the owner",
+   "score": 100,
+   "level": "warn"
+  }
+ ],
+ "score": 136301,
+ "score_normalised": 81,
+ "rugged": false,
+ "launchpad": null,
+ "graphInsidersDetected": 0,
+ "totalHolders": 21995,
+ "topHolders": [
+  {
+   "address": "41nq4fRcbkkGnUzK1FPR1SbTxBGkX4pULgHQbReto2Bb",
+   "amount": 426220555322,
+   "decimals": 9,
+   "pct": 16.424182250866217,
+   "uiAmount": 426.220555322,
+   "uiAmountString": "426.220555322",
+   "owner": "FrXXHbGiDG2v4bVZqtXGGiiJmg1BQUw4CVXpLSXN58WF",
+   "insider": false
+  },
+  {
+   "address": "6BTnymy2knUD6BBCyjJFLT1j4X6s2B4XR3fkNNftpWyL",
+   "amount": 377854733831,
+   "decimals": 9,
+   "pct": 14.560431061576626,
+   "uiAmount": 377.854733831,
+   "uiAmountString": "377.854733831",
+   "owner": "3qTam7huFAGNKQ8mbRcYWZwTesWM3EKKQWCQ6PiXLQgP",
+   "insider": false
+  },
+  {
+   "address": "2eK1KwGLw9sUzPoU93oQTeKd41pukw9rnjVfNqKXQiyq",
+   "amount": 209848440316,
+   "decimals": 9,
+   "pct": 8.086397959399648,
+   "uiAmount": 209.848440316,
+   "uiAmountString": "209.848440316",
+   "owner": "9HppERSasbasPSuaahUt7NBUvZxgh8SiAs7B1KWDcNU8",
+   "insider": false
+  }
+ ]
+}

@@ -1,0 +1,11 @@
+{# Gráfico: os dados vão num bloco JSON (não executável, compatível com a CSP). #}
+{% macro chart(id, data, kind="bar", label="") %}
+<figure class="chart">
+  {% if data.labels %}
+  <canvas data-chart="{{ kind }}" data-source="{{ id }}" role="img" aria-label="{{ label }}"></canvas>
+  <script type="application/json" id="{{ id }}">{{ data | tojson }}</script>
+  {% else %}
+  <p class="muted empty">Sem dados no período.</p>
+  {% endif %}
+</figure>
+{% endmacro %}

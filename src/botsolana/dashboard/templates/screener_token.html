@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}Screener · {{ view.token.symbol or view.token.mint[:6] }}{% endblock %}
+{% macro outcome_text(outcome) -%}
+  {%- if outcome == "pass" -%}<span class="status ok">passou</span>
+  {%- elif outcome == "fail" -%}<span class="status bad">reprovou</span>
+  {%- elif outcome == "unknown" -%}<span class="status warn">sem dado</span>
+  {%- else -%}<span class="muted">—</span>
+  {%- endif -%}
+{%- endmacro %}
+{% block content %}
+{% set t = view.token %}
+<div class="heading">
+  <h1>{{ t.symbol or "Token" }}{% if t.name %} <span class="muted">· {{ t.name }}</span>{% endif %}</h1>
+  <a class="button" href="/screener">Voltar</a>
+</div>
+<p class="mono muted">{{ t.mint }}</p>
+<p>
+  <a href="https://dexscreener.com/solana/{{ t.mint }}" rel="noopener noreferrer">DexScreener</a> ·
+  <a href="https://solscan.io/token/{{ t.mint }}" rel="noopener noreferrer">Solscan</a> ·
+  <a href="https://rugcheck.xyz/tokens/{{ t.mint }}" rel="noopener noreferrer">RugCheck</a>
+</p>
+
+<div class="cards">
+  <article class="card"><h2>Agora</h2><p class="big status {{ 'ok' if t.last_approved else 'bad' }}">{{ "aprovado" if t.last_approved else "reprovado" }}</p><p class="muted">{{ t.last_ts | local_time }}</p></article>
+  <article class="card"><h2>1ª aprovação</h2><p class="big">{{ t.first_approved_at | local_time if t.first_approved_at else "nunca" }}</p><p class="muted">detectado {{ t.detected_at | local_time }}</p></article>
+  <article class="card"><h2>Avaliações</h2><p class="big">{{ t.evaluations | number }}</p><p class="muted">{{ t.approvals | number }} aprovada(s)</p></article>
+</div>
+
+<article class="card wide">
+  <h2>Última avaliação</h2>
+  {% set last = view.history[0] if view.history else None %}
+  {% if last %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Critério</th><th>Resultado</th><th class="num">Medido</th><th class="num">Limite</th></tr></thead>
+    <tbody>
+    {% for c in last[1] %}
+      <tr><td>{{ c.label }}</td><td>{{ outcome_text(c.outcome) }}</td><td class="num">{{ c.value or "—" }}</td><td class="num">{{ c.limit or "—" }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}
+</article>
+
+<article class="card wide">
+  <h2>Dados de pontuação (brutos)</h2>
+  {% if view.ranking %}
+  <ul class="criteria">
+    <li>Idade na avaliação: {{ view.ranking.age_minutes }} min</li>
+    <li>Holders: {{ view.ranking.holders if view.ranking.holders is not none else "—" }}</li>
+    <li>Volume 5 min / liquidez: {{ view.ranking.volume_5m_per_liquidity or "—" }}</li>
+    <li>Volume 1h / liquidez: {{ view.ranking.volume_1h_per_liquidity or "—" }}</li>
+    <li>Score do RugCheck: {{ view.ranking.rugcheck_score or "—" }} <span class="muted">(maior = mais risco)</span></li>
+    <li>Riscos apontados pelo RugCheck:
+      {% for r in view.ranking.rugcheck_risks %}{{ r.name }} ({{ r.level }}){% if not loop.last %}; {% endif %}{% else %}nenhum{% endfor %}</li>
+  </ul>
+  {% else %}
+  <p class="muted">Sem dados de pontuação nesta avaliação.</p>
+  {% endif %}
+</article>
+
+<article class="card wide">
+  <h2>Histórico</h2>
+  <p class="muted">Avaliações mais recentes primeiro (até {{ view.history | length }}).</p>
+  <div class="table-wrap">
+  <table class="screener">
+    <thead><tr><th>Horário</th><th>Resultado</th><th>Bloqueou</th><th>Versão</th></tr></thead>
+    <tbody>
+    {% for e, cells in view.history %}
+      <tr>
+        <td>{{ e.ts | local_time }}</td>
+        <td><span class="status {{ 'ok' if e.approved else 'bad' }}">{{ "aprovado" if e.approved else "reprovado" }}</span></td>
+        <td>{% for c in cells if c.outcome in ("fail", "unknown") %}{{ c.label }} ({{ c.value or "sem dado" }}){% if not loop.last %}; {% endif %}{% else %}—{% endfor %}</td>
+        <td class="mono">{{ e.version }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</article>
+{% endblock %}
