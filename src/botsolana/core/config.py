@@ -151,6 +151,8 @@ class ExitConfig(_Frozen):
     max_holding_hours: int = Field(ge=1)
     emergency_liquidity_drop_pct: StrictDecimal
     emergency_liquidity_window_minutes: int = Field(ge=1)
+    # RF3.4 (ADR 0023): cotações seguidas sem rota até declarar venda impossível.
+    sell_failed_after_no_route: int = Field(ge=1, le=20)
 
     @model_validator(mode="after")
     def _ranges(self) -> Self:

@@ -26,9 +26,10 @@ exit:                             # Hipóteses iniciais, calibradas no paper tra
   stop_loss_pct: "40.0"          # Corte de perda: −40% do preço efetivo de entrada
   take_profit_multiple: "2.0"    # Ao atingir 2x...
   take_profit_sell_fraction: "0.5"   # ...vende 50%; o resto vai para stop no preço de entrada
-  max_holding_hours: 6           # Sem atingir o alvo nesse tempo, vende tudo
+  max_holding_hours: 6           # Vende tudo depois de 6h, inclusive o resto da parcial (ADR 0023)
   emergency_liquidity_drop_pct: "50.0"
   emergency_liquidity_window_minutes: 5   # "Janela curta" do documento (ADR 0003)
+  sell_failed_after_no_route: 3   # RF3.4 (ADR 0023): 3 cotações sem rota (~90 s) = venda impossível
 
 costs:                            # RF3.3 (ADR 0022): estimativas por execução simulada
   network_fee_lamports: 5000     # Taxa base por assinatura (fixa no protocolo)
