@@ -27,6 +27,7 @@ GOOD = ScreenerInput(
     insider_pct=Decimal("0"),
     insider_networks=0,
     token_extensions=("metadataPointer", "tokenMetadata"),
+    snapshot_age_seconds=20,
 )
 
 
@@ -43,6 +44,7 @@ def test_config_holds_the_thresholds_chosen_by_the_author() -> None:
     assert CONFIG.max_insider_pct == Decimal("10")
     assert CONFIG.max_insider_networks == 0
     assert CONFIG.allowed_token_extensions == ("metadataPointer", "tokenMetadata")
+    assert CONFIG.max_snapshot_age_seconds == 180
 
 
 def test_token_meeting_every_criterion_is_approved() -> None:
@@ -64,6 +66,7 @@ def test_token_meeting_every_criterion_is_approved() -> None:
         ({"insider_networks": 1}, Criterion.INSIDER_NETWORKS),
         ({"token_extensions": ("metadataPointer", "permanentDelegate")}, Criterion.EXTENSIONS),
         ({"token_extensions": ("someFutureExtension",)}, Criterion.EXTENSIONS),
+        ({"snapshot_age_seconds": 181}, Criterion.SNAPSHOT_AGE),
     ],
 )
 def test_each_criterion_alone_rejects(change: dict[str, Any], criterion: Criterion) -> None:
@@ -83,6 +86,7 @@ def test_each_criterion_alone_rejects(change: dict[str, Any], criterion: Criteri
         ("insider_pct", Criterion.INSIDER_PCT),
         ("insider_networks", Criterion.INSIDER_NETWORKS),
         ("token_extensions", Criterion.EXTENSIONS),
+        ("snapshot_age_seconds", Criterion.SNAPSHOT_AGE),
     ],
 )
 def test_missing_data_never_approves(field: str, criterion: Criterion) -> None:
@@ -98,6 +102,7 @@ def test_missing_data_never_approves(field: str, criterion: Criterion) -> None:
         ({"top10_pct_adjusted": Decimal("30")}, Criterion.TOP10),
         ({"creator_pct": Decimal("5")}, Criterion.CREATOR),
         ({"insider_pct": Decimal("10")}, Criterion.INSIDER_PCT),
+        ({"snapshot_age_seconds": 180}, Criterion.SNAPSHOT_AGE),
     ],
 )
 def test_value_exactly_at_the_limit_passes(change: dict[str, Any], criterion: Criterion) -> None:
@@ -151,6 +156,7 @@ def test_version_changes_with_the_thresholds() -> None:
         {"max_insider_pct": "100.1"},
         {"max_insider_networks": -1},
         {"max_age_minutes": 0},
+        {"max_snapshot_age_seconds": 0},
     ],
 )
 def test_invalid_thresholds_are_rejected(change: dict[str, Any]) -> None:

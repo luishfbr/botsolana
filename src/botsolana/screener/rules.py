@@ -1,4 +1,6 @@
-"""Critérios eliminatórios do screener (RF2.1 a RF2.6 e RF2.8; ADR 0010 e ADR 0013). Funções puras.
+"""Critérios eliminatórios do screener (RF2.1 a RF2.6, RF2.8 e RF2.9; ADR 0010, 0013 e 0020).
+
+Funções puras.
 
 - Cada critério devolve `pass`, `fail` ou `unknown`, com o valor medido e o limite.
 - O token só é aprovado com **todos** os critérios em `pass`: dado faltando nunca aprova.
@@ -19,7 +21,7 @@ from typing import Any
 from botsolana.core.config import ScreenerConfig
 
 # Mude quando a lógica de algum critério mudar (os limites já entram no hash).
-RULES_VERSION = "2"  # 2: liquidez = SOL no pool (ADR 0016)
+RULES_VERSION = "3"  # 2: liquidez = SOL no pool (ADR 0016); 3: idade do snapshot (ADR 0020)
 _CONFIG_HASH_CHARS = 8
 # Parâmetros operacionais: não mudam o resultado das regras.
 _NOT_IN_VERSION = frozenset({"tick_seconds"})
@@ -41,6 +43,7 @@ class Criterion(StrEnum):
     INSIDER_PCT = "max_insider_pct"  # RF2.6
     INSIDER_NETWORKS = "max_insider_networks"  # RF2.6
     EXTENSIONS = "allowed_token_extensions"  # RF2.8
+    SNAPSHOT_AGE = "max_snapshot_age_seconds"  # RF2.9
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,6 +59,8 @@ class ScreenerInput:
     insider_networks: int | None
     # Extensões Token-2022 ativas; () = nenhuma.
     token_extensions: tuple[str, ...] | None
+    # Do snapshot até a decisão (ADR 0020).
+    snapshot_age_seconds: int | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,6 +146,12 @@ def evaluate(data: ScreenerInput, config: ScreenerConfig) -> Evaluation:
                 _at_most,
             ),
             _extensions(data.token_extensions, config.allowed_token_extensions),
+            _compare(
+                Criterion.SNAPSHOT_AGE,
+                data.snapshot_age_seconds,
+                config.max_snapshot_age_seconds,
+                _at_most,
+            ),
         )
     )
 

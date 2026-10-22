@@ -172,24 +172,46 @@ async def test_each_assessment_is_saved_right_away_with_its_own_time() -> None:
 
 
 def test_authorities_not_checked_yet_are_unknown() -> None:
-    data = screener_input(replace(GOOD, authorities_checked_at=None), _report())
+    data = screener_input(replace(GOOD, authorities_checked_at=None), _report(), NOW)
     assert (data.mint_authority_revoked, data.freeze_authority_revoked) == (None, None)
 
 
 def test_active_authority_is_not_revoked() -> None:
-    data = screener_input(replace(GOOD, freeze_authority=CREATOR), _report())
+    data = screener_input(replace(GOOD, freeze_authority=CREATOR), _report(), NOW)
     assert (data.mint_authority_revoked, data.freeze_authority_revoked) == (True, False)
 
 
 def test_dangerous_extension_from_report_rejects() -> None:
-    data = screener_input(GOOD, _report(extensions=("permanentDelegate", "tokenMetadata")))
+    data = screener_input(GOOD, _report(extensions=("permanentDelegate", "tokenMetadata")), NOW)
     assert data.token_extensions == ("permanentDelegate", "tokenMetadata")
     assert not evaluate(data, CONFIG).approved
 
 
 def test_creator_pct_uses_supply_from_the_report() -> None:
-    assert screener_input(GOOD, _report()).creator_pct == Decimal(1)
-    assert screener_input(GOOD, _report(supply=None)).creator_pct is None
+    assert screener_input(GOOD, _report(), NOW).creator_pct == Decimal(1)
+    assert screener_input(GOOD, _report(supply=None), NOW).creator_pct is None
+
+
+async def test_stale_snapshot_rejects_even_with_good_data() -> None:
+    # ADR 0020: snapshot de antes de um repouso do PC não aprova.
+    repo = FakeRepo([replace(GOOD, snapshot_ts=NOW - timedelta(minutes=8))])
+    assert await _screener(repo, FakeReports({MINT: _report()})).tick() == 1
+
+    [saved] = repo.saved
+    assert not saved.approved
+    assert saved.criteria["max_snapshot_age_seconds"] == {
+        "outcome": "fail",
+        "value": "480",
+        "limit": "180",
+    }
+
+
+def test_snapshot_age_counts_until_the_decision() -> None:
+    later = NOW + timedelta(minutes=3)  # ciclo lento do RugCheck
+    assert screener_input(GOOD, _report(), NOW).snapshot_age_seconds == 20
+    assert screener_input(GOOD, _report(), later).snapshot_age_seconds == 200
+    ahead = replace(GOOD, snapshot_ts=NOW + timedelta(seconds=2))  # relógios defasados
+    assert screener_input(ahead, _report(), NOW).snapshot_age_seconds == 0
 
 
 def test_ranking_keeps_raw_values() -> None:

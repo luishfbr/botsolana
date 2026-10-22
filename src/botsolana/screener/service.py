@@ -3,8 +3,8 @@
 A cada ciclo:
 1. busca os tokens com menos de `max_age_minutes` cujo snapshot mais recente
    ainda não foi avaliado;
-2. junta, para cada um, autoridades (coletor/Helius), liquidez e top 10 (snapshot)
-   e criador e insiders (RugCheck);
+2. junta, para cada um, autoridades (coletor/Helius), liquidez, top 10 e idade
+   do snapshot (ADR 0020) e criador e insiders (RugCheck);
 3. aplica as regras e grava a avaliação, aprovada ou não (RF2.7), com os dados
    brutos de pontuação em `criteria.ranking`.
 
@@ -43,7 +43,10 @@ def _revoked(candidate: Candidate, authority: str | None) -> bool | None:
     return authority is None
 
 
-def screener_input(candidate: Candidate, report: TokenRiskReport | None) -> ScreenerInput:
+def screener_input(
+    candidate: Candidate, report: TokenRiskReport | None, evaluated_at: datetime
+) -> ScreenerInput:
+    age = int((evaluated_at - candidate.snapshot_ts).total_seconds())
     return ScreenerInput(
         mint_authority_revoked=_revoked(candidate, candidate.mint_authority),
         freeze_authority_revoked=_revoked(candidate, candidate.freeze_authority),
@@ -53,6 +56,7 @@ def screener_input(candidate: Candidate, report: TokenRiskReport | None) -> Scre
         insider_pct=report.insider_pct if report else None,
         insider_networks=report.insider_networks if report else None,
         token_extensions=report.extensions if report else None,
+        snapshot_age_seconds=max(age, 0),
     )
 
 
@@ -122,7 +126,7 @@ class Screener:
             # Horário de cada avaliação, depois do RugCheck: um ciclo com o cache vazio
             # pode levar minutos (limite de taxa).
             evaluated_at = self._now()
-            evaluation = evaluate(screener_input(candidate, report), self._config)
+            evaluation = evaluate(screener_input(candidate, report, evaluated_at), self._config)
             criteria = evaluation.as_json()
             criteria["ranking"] = ranking_data(candidate, report, evaluated_at)
             # Grava uma a uma: uma parada no meio do ciclo não perde o que já foi avaliado.

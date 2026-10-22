@@ -429,6 +429,8 @@ class ScreenerConfig(_Frozen):
     max_insider_networks: int = Field(ge=0)
     # RF2.8 (ADR 0013): extensões Token-2022 aceitas; qualquer outra reprova.
     allowed_token_extensions: tuple[str, ...]
+    # RF2.9 (ADR 0020): idade máxima do snapshot na hora da decisão.
+    max_snapshot_age_seconds: int = Field(ge=1)
     # Operacional, não critério: fica fora da screener_version.
     tick_seconds: int = Field(ge=1, le=60)
 

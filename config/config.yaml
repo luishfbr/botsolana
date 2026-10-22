@@ -43,6 +43,7 @@ screener:
   # RF2.8 (ADR 0013): só extensões Token-2022 de metadados, que o pump.fun usa. Qualquer
   # outra reprova, inclusive as desconhecidas (ex.: permanentDelegate, transferHook).
   allowed_token_extensions: ["metadataPointer", "tokenMetadata"]
+  max_snapshot_age_seconds: 180    # RF2.9 (ADR 0020): 3 ciclos do coletor; p99 da versão 2 = 187 s
   tick_seconds: 15                 # Procura snapshots novos a cada 15 s (o coletor grava 1/min)
 
 collector:

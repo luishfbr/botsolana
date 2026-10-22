@@ -39,6 +39,7 @@ def _criteria(**outcomes: str) -> dict[str, Any]:
         "max_insider_pct",
         "max_insider_networks",
         "allowed_token_extensions",
+        "max_snapshot_age_seconds",
     )
     data: dict[str, Any] = {
         n: {"outcome": outcomes.get(n, "pass"), "value": "1", "limit": "2"} for n in names
@@ -102,9 +103,9 @@ async def test_filters(view_filter: views.ScreenerFilter, mints: list[int]) -> N
 
 def test_old_evaluation_without_a_criterion_shows_dash() -> None:
     criteria = _criteria()
-    del criteria["allowed_token_extensions"]
+    del criteria["max_snapshot_age_seconds"]  # avaliação da versão 2 (ADR 0020)
     cells = views.criterion_cells(criteria)
-    assert cells[-1].label == "Extensões"
+    assert cells[-1].label == "Idade do snapshot"
     assert cells[-1].outcome is None
 
 

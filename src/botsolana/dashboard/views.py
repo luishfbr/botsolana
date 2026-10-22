@@ -314,6 +314,7 @@ CRITERION_LABELS: dict[Criterion, str] = {
     Criterion.INSIDER_PCT: "Insiders",
     Criterion.INSIDER_NETWORKS: "Redes de insiders",
     Criterion.EXTENSIONS: "Extensões",
+    Criterion.SNAPSHOT_AGE: "Idade do snapshot",
 }
 
 
