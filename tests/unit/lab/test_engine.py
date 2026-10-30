@@ -188,3 +188,20 @@ def test_invalid_reload_keeps_the_previous_config(tmp_path: Path) -> None:
     assert error is None
     assert config is not None
     assert config.wallet.trade_size_sol == Decimal("0.1")
+
+
+def test_sell_after_a_dump_to_the_floor_gets_our_own_sol_back(tmp_path: Path) -> None:
+    """Todos os outros vendem até o piso: a curva só tem o nosso SOL, que volta menos taxas."""
+    engine, clock, fake = _open_position(tmp_path)
+    position = engine.wallets["padre_soon"].open[MINT]
+    for user, balance in list(engine.ledger.tokens[MINT].balances.items()):
+        if balance > 0:
+            clock.at += timedelta(milliseconds=10)
+            engine.on_event(fake.sell(user, balance, clock.at), clock.at)
+    clock.at += timedelta(minutes=16)
+    engine.tick()
+    clock.at += timedelta(seconds=2)
+    engine.tick()
+    assert MINT not in engine.wallets["padre_soon"].open
+    # Comprou depois de 31 compradores e vendeu no piso: perde muito, mas não tudo.
+    assert position.proceeds_sol > Decimal("0.05")

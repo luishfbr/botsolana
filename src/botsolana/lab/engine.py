@@ -14,7 +14,7 @@ saída por tempo ou por falta de trades, limpeza da memória e assinatura dos po
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from decimal import Decimal
 
@@ -305,6 +305,12 @@ class LabEngine:
         reserves = token.reserves
         if suffix:  # curva já fechada: só as reservas virtuais valem como preço
             reserves = curve.Reserves(sol=reserves.sol, tokens=reserves.tokens)
+        elif reserves.real_sol is not None:
+            # A compra simulada não entra nas reservas reais do evento, mas na vida real
+            # o nosso SOL estaria na curva: sem isto, uma venda depois de um despejo
+            # até o piso receberia ~0 em vez de ~o que entrou (ADR 0025).
+            own = sol_to_lamports(position.cost_sol - position.proceeds_sol)
+            reserves = replace(reserves, real_sol=reserves.real_sol + max(own, 0))
         swap = curve.sell(reserves, tokens, token.fee_bps)
         net = lamports_to_sol(swap.sol)
         costs = total_sol(sell_costs(net, self.config.execution.costs, closes_account=closes))
