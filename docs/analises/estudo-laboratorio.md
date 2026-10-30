@@ -171,7 +171,31 @@ Arquivo final. Ficaram 13 posições abertas quando o bot parou, e elas não ent
   | Idade ≥ 60 s (referência) | −8,6% contra −11,2% | pior | pior | sem efeito |
 
 - **Feed:** 97 desconexões durante a rodada, a maioria entre 12h e 13h. Os reconectes foram rápidos e não explicam o resultado.
-- **Decisão:** *pendente do autor.* Ver as opções na resposta de 30/10, 14:22: parar de variar a entrada da aba *soon* em pump.fun; seguir para a H1 (migrados) e/ou atacar a latência/assimetria da saída.
+- **Decisão do autor (30/10, 14:30), fazer as três:**
+  1. parar de variar a entrada da aba *soon* e manter só a referência, como controle;
+  2. testar a A7 com a referência em 300 ms e em 0 ms;
+  3. rodar a H1 na aba *migrated* (ADR 0026).
+
+  O banco foi arquivado como `data/lab.sqlite_v3_rodada4`.
+- **Prévia da A7 com o `whatif`:** reduzir só a latência da venda quase não muda o resultado. Nos 195 caminhos, com stop −15% e alvo 1,3x:
+  - 1000 ms: −10,5%;
+  - 300 ms: −10,3%;
+  - 0 ms: −9,2%.
+
+  O stop sai pior que o configurado porque o despejo vem num trade só, não por causa da latência. Falta medir a latência na **entrada**, e isso só dá para fazer ao vivo.
+
+### Rodada 5 — latência (A7) e H1 na aba migrated (30/10, a iniciar) · `data/lab.sqlite`
+
+- **Estratégias:**
+  - `padre_soon_fast_exit`: a referência, sem mudança;
+  - `padre_soon_300ms` e `padre_soon_0ms`: a referência com outra latência;
+  - `migrated_h1`: a H1 adaptada ao laboratório.
+
+  Commit desta preparação, com o ADR 0026.
+- **Perguntas desta rodada:**
+  1. **A7:** com 300 ms ou 0 ms, a referência fica positiva nos mesmos tokens? Análise pareada contra a de 1000 ms.
+  2. **A5/H1:** com ≥ 30 tokens, a média por token passa de +5%, com o IC acima de zero?
+- **Resultado:** *em andamento.*
 
 #### Análise parcial 1 (30/10, 12:41 — 1 h de dados, 94 trades fechados)
 
@@ -247,8 +271,8 @@ Só a referência passou de 50 tokens. Os `maduro` têm 15 tokens, e isso ainda 
 | # | Hipótese | Indício | Como testar |
 | --- | --- | --- | --- |
 | A3 | O resultado depende do horário e do momento do mercado | rodadas 2 e 3 opostas em sequência; na rodada 4, nenhuma hora foi positiva com amostra razoável | só vale testar se alguma estratégia for positiva em algum período |
-| A5 | H1 (migrados: alta ≥ 25% + volume) | não executada | rodar o teste pré-registrado ou a aba *migrated* no lab |
-| A7 | A latência de 1 s mais o despejo em bloco criam a assimetria da saída (C4) | 3 alvos que viraram −20% a −70% em menos de 1 s; stop médio de −28,6% | rodar com `delay_ms` menor (cenário otimista) e ver se o sinal muda |
+| A5 | H1 (migrados: alta ≥ 25% + volume) | não executada | rodada 5: `migrated_h1` (ADR 0026) |
+| A7 | A latência de 1 s mais o despejo em bloco criam a assimetria da saída (C4) | 3 alvos que viraram −20% a −70% em menos de 1 s; stop médio de −28,6% | `whatif`: latência só na venda não muda (−10,5% → −9,2% em 0 ms). Rodada 5: `padre_soon_300ms` e `padre_soon_0ms`, pareado com a referência |
 
 ## 7. Arquivos e comandos
 

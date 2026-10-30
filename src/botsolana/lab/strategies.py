@@ -4,6 +4,8 @@ Funções puras: o motor junta token, posição e relógio e pergunta aqui o que
 
 - Entrada: devolve os motivos que impedem a entrada; vazio = pode entrar. Os filtros
   baratos vêm antes, para que o top 10 (que ordena saldos) só rode quando precisa.
+  Aba soon: token na curva. Aba migrated: token no pool do PumpSwap, visto desde a
+  criação (sem isso holders, top 10 e dev ficam incompletos).
 - Saída, na ordem: sem trades, corte de perda (ou stop na entrada depois da parcial),
   alvo (parcial ou total) e tempo.
 """
@@ -14,6 +16,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
+from typing import Literal
 
 from botsolana.lab.config import EntryFilters, ExitRules
 from botsolana.lab.ledger import Phase, TokenState
@@ -21,6 +24,8 @@ from botsolana.lab.ledger import Phase, TokenState
 HUNDRED = Decimal(100)
 ONE = Decimal(1)
 SECONDS_PER_MINUTE = Decimal(60)
+
+Tab = Literal["soon", "migrated"]
 
 
 class ExitReason(StrEnum):
@@ -58,13 +63,18 @@ def _above(name: str, value: Decimal | int | None, limit: Decimal | int | None) 
 
 
 def entry_blockers(
-    token: TokenState, filters: EntryFilters, now: datetime, sol_usd: Decimal | None
+    token: TokenState,
+    filters: EntryFilters,
+    now: datetime,
+    sol_usd: Decimal | None,
+    tab: Tab = "soon",
 ) -> list[str]:
     """Motivos que impedem a entrada neste token. Para no primeiro bloco que falhar."""
     if not token.seen_from_creation:
         return ["token não visto desde a criação"]
-    if token.phase is not Phase.CURVE or token.reserves is None:
-        return ["fora da curva"]
+    phase = Phase.CURVE if tab == "soon" else Phase.POOL
+    if token.phase is not phase or token.reserves is None:
+        return ["fora da curva" if tab == "soon" else "fora do pool"]
 
     age = token.age(now)
     age_min = _minutes(age) if age is not None else None
@@ -78,6 +88,13 @@ def entry_blockers(
         _below("volume_usd", volume_usd, filters.min_volume_usd),
         _above("volume_usd", volume_usd, filters.max_volume_usd),
         _below("mcap_usd", mcap_usd, filters.min_market_cap_usd),
+        _below("mcap_sol", mcap_sol, filters.min_market_cap_sol),
+        _below("pool_sol", token.pool_sol, filters.min_pool_sol),
+        _above(
+            "min_desde_migracao",
+            token.minutes_since_migration(now),
+            filters.max_minutes_since_migration,
+        ),
         _above("mcap_usd", mcap_usd, filters.max_market_cap_usd),
         _below("fees_sol", token.fees_sol, filters.min_fees_sol),
         _below("progresso_pct", token.progress_pct, filters.min_progress_pct),
@@ -95,9 +112,15 @@ def entry_blockers(
         or filters.max_price_change_pct is not None
         or filters.min_net_buys is not None
         or filters.min_trades_in_window is not None
+        or filters.min_window_volume_pct_of_mcap is not None
     )
     if needs_window:
         change, buys, sells = token.window(now, filters.window_seconds)
+        volume_pct = (
+            token.window_volume_sol(now, filters.window_seconds) * HUNDRED / mcap_sol
+            if mcap_sol
+            else None
+        )
         blockers += [
             b
             for b in (
@@ -105,6 +128,7 @@ def entry_blockers(
                 _above("variacao_pct", change, filters.max_price_change_pct),
                 _below("compras_menos_vendas", buys - sells, filters.min_net_buys),
                 _below("trades_janela", buys + sells, filters.min_trades_in_window),
+                _below("volume_janela_pct_mcap", volume_pct, filters.min_window_volume_pct_of_mcap),
             )
             if b
         ]
@@ -124,6 +148,8 @@ def entry_snapshot(token: TokenState, now: datetime, sol_usd: Decimal | None) ->
     age = token.age(now)
     mcap = token.market_cap_sol
     change, buys, sells = token.window(now, 120)
+    change_5m, _, _ = token.window(now, 300)
+    volume_5m = token.window_volume_sol(now, 300)
     values: dict[str, object] = {
         "idade_s": int(age.total_seconds()) if age else None,
         "mcap_sol": mcap,
@@ -141,6 +167,10 @@ def entry_snapshot(token: TokenState, now: datetime, sol_usd: Decimal | None) ->
         "vendas_2min": sells,
         "trades": token.trades,
         "sol_usd": sol_usd,
+        "variacao_5min_pct": change_5m,
+        "volume_5min_pct_mcap": volume_5m * HUNDRED / mcap if mcap else None,
+        "pool_sol": token.pool_sol,
+        "min_desde_migracao": token.minutes_since_migration(now),
     }
     return {
         k: (f"{v:.4f}" if isinstance(v, Decimal) else str(v))

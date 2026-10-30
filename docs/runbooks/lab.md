@@ -79,6 +79,15 @@ Edite `config/lab.yaml` e salve. Em até 5 s, o terminal mostra uma destas mensa
 | `min_drawdown_from_peak_pct` / `max_drawdown_from_peak_pct` | queda desde o maior preço do token (mínimo = esperar correção; máximo = não pegar token que já desabou) |
 | `min_net_buys` | compras menos vendas na janela |
 | `min_trades_in_window` | número de trades na janela |
+| `min_window_volume_pct_of_mcap` | volume da janela em % do market cap |
+| `min_market_cap_sol` | market cap, em SOL |
+| `min_pool_sol` | SOL no pool do PumpSwap (só aba migrated) |
+| `max_minutes_since_migration` | minutos desde a migração (só aba migrated) |
+
+### Aba e latência (ADR 0026)
+
+- `tab: soon` (padrão) compra na curva. `tab: migrated` compra no pool do PumpSwap, só em tokens vistos desde a criação, até `tracking.migrated_watch_minutes` depois da migração.
+- `delay_ms` na estratégia substitui o `execution.delay_ms` só para ela.
 
 ### Saídas, na ordem em que são checadas
 
@@ -96,7 +105,7 @@ As mudanças em `feed`, `wallet.initial_sol` e `tracking` só valem depois de re
 | `feed DESCONECTADO` no resumo | A RPC pública caiu ou limitou. O laboratório reconecta sozinho, com espera crescente. Se durar mais de alguns minutos, veja `lab_feed_disconnected` em `data/lab.log`. |
 | `SOL sem cotação` | A Binance e a CoinGecko falharam. Os filtros em US$ bloqueiam as entradas até a cotação voltar. |
 | Atraso acima de 5 s | O Mac ou a rede estão lentos. As entradas continuam, mas o resultado fica pior que o real. |
-| Começar do zero | Pare o bot e apague `data/lab.sqlite`. |
+| Começar do zero | Pare o bot e renomeie `data/lab.sqlite` (ex.: `lab.sqlite_v4_rodada5`), junto com os arquivos `-wal`/`-shm`. |
 
 ## Limitações
 

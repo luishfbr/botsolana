@@ -26,10 +26,11 @@ sol_usd:
   timeout_seconds: 10
 
 tracking:
-  max_token_age_minutes: 60        # Token sem posição sai da memória depois de 1 h
+  max_token_age_minutes: 180       # Token sem posição sai da memória depois de 3 h (cobre quem migra tarde)
   stale_minutes: 10                # ...ou depois de 10 min sem nenhum trade
   history_minutes: 10              # Histórico de preço guardado por token
   path_minutes: 10                 # Caminho do preço gravado depois de cada entrada (whatif)
+  migrated_watch_minutes: 120      # Aba migrated: pool acompanhado por 2 h após a migração (como o screener)
 
 execution:
   delay_ms: 1000                   # Latência simulada entre decidir e executar
@@ -49,60 +50,64 @@ wallet:                            # Uma carteira destas por estratégia (decis�
 report:
   summary_seconds: 30              # Resumo no terminal
 
-# Rodada 4 (30/10): todas com curva < 80% (única regra confirmada com dados novos:
-# rodada 2 -15,1%/token, rodada 3 -43,4%/token acima de 80%). Rodar por várias horas.
-# Descartadas na rodada 3: soon_maduro_v2 e soon_sem_topo. Antes: soon_perto_migracao,
-# soon_pullback, padre_soon, padre_soon_strict, fast_exit_1_2x e fast_exit_idade_1min.
+# Rodada 5 (30/10): decisão do autor depois da rodada 4 (docs/analises/estudo-laboratorio.md).
+# - Parar de variar a entrada da aba soon (C5). A referência fica intacta como controle.
+# - A7: a mesma referência com latência de 300 ms e 0 ms, nos mesmos tokens.
+# - A5: H1 na aba migrated (pool do PumpSwap), adaptada ao lab (ADR 0026).
+# Descartadas na rodada 4: soon_maduro e soon_maduro_alvo_1_5. Antes: soon_maduro_v2,
+# soon_sem_topo, soon_perto_migracao, soon_pullback, padre_soon, padre_soon_strict,
+# fast_exit_1_2x e fast_exit_idade_1min.
 strategies:
-  # Referência geral: o filtro do padre, com curva < 80%.
+  # Referência geral (controle): o filtro do padre, com curva < 80% e 1 s de latência.
   padre_soon_fast_exit:
     launchpads: [pumpfun]
-    entry:
+    entry: &padre_soon
       min_volume_usd: "5000"
       min_market_cap_usd: "9000"
       min_holders: 5
       min_fees_sol: "0.05"
       max_progress_pct: "80"         # Rodadas 2 e 3: curva >= 80% perdeu -15% e -43% por token
       max_age_minutes: "18"
-    exit:                          # Saída rápida
+    exit: &saida_rapida
       stop_loss_pct: "15"
       take_profit_multiple: "1.3"
       take_profit_sell_fraction: "1"
       max_holding_minutes: "5"
       stale_exit_minutes: "2"
 
-  # Só tokens que sobreviveram ao primeiro despejo (3 a 18 min de vida).
-  soon_maduro:
+  # A7: igual à referência, executando em 300 ms (meta realista com RPC própria/Jito).
+  padre_soon_300ms:
     launchpads: [pumpfun]
-    entry:
-      min_volume_usd: "5000"
-      min_market_cap_usd: "9000"
-      min_holders: 5
-      min_fees_sol: "0.05"
-      max_progress_pct: "80"         # Rodadas 2 e 3: curva >= 80% perdeu -15% e -43% por token
-      min_age_minutes: "3"
-      max_age_minutes: "18"
-    exit:                          # Saída rápida
-      stop_loss_pct: "15"
-      take_profit_multiple: "1.3"
-      take_profit_sell_fraction: "1"
-      max_holding_minutes: "5"
-      stale_exit_minutes: "2"
+    delay_ms: 300
+    entry: *padre_soon
+    exit: *saida_rapida
 
-  # soon_maduro com alvo maior (rodada 3: menos ruim abaixo de 80%, maiores vitórias).
-  soon_maduro_alvo_1_5:
+  # A7: limite teórico, execução no evento seguinte. Se perder aqui, a aba soon está fora.
+  padre_soon_0ms:
+    launchpads: [pumpfun]
+    delay_ms: 0
+    entry: *padre_soon
+    exit: *saida_rapida
+
+  # H1 pré-registrada (docs/analises/2026-10-21-laboratorio-sinais.md), na aba migrated.
+  # O screener da Fase 1 vira os critérios que dá para medir on-chain (ADR 0026):
+  # pool >= 10 SOL, top 10 <= 30%, criador <= 5%, até 2 h depois da migração.
+  migrated_h1:
+    tab: migrated
     launchpads: [pumpfun]
     entry:
-      min_volume_usd: "5000"
-      min_market_cap_usd: "9000"
-      min_holders: 5
-      min_fees_sol: "0.05"
-      max_progress_pct: "80"         # Rodadas 2 e 3: curva >= 80% perdeu -15% e -43% por token
-      min_age_minutes: "3"
-      max_age_minutes: "18"
-    exit:                          # Alvo 1,5x; resto igual
-      stop_loss_pct: "15"
-      take_profit_multiple: "1.5"
-      take_profit_sell_fraction: "1"
-      max_holding_minutes: "5"
-      stale_exit_minutes: "2"
+      min_market_cap_sol: "30"
+      min_pool_sol: "10"
+      max_top10_pct: "30"
+      max_dev_pct: "5"
+      max_minutes_since_migration: "120"
+      window_seconds: 300
+      min_price_change_pct: "25"     # alta >= 25% em 5 min
+      min_window_volume_pct_of_mcap: "10"  # volume de 5 min >= 10% do market cap
+    exit:                            # Saída da H1
+      stop_loss_pct: "40"
+      take_profit_multiple: "1.3"
+      take_profit_sell_fraction: "0.5"
+      breakeven_after_partial: true
+      max_holding_minutes: "30"
+      stale_exit_minutes: "10"       # ⚑ não definido na H1: 10 min sem trade no pool

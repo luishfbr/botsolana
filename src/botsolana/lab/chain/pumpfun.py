@@ -153,6 +153,8 @@ class PoolTrade:
     base_reserves: int  # token
     quote_reserves: int  # lamports de SOL
     fee_bps: int  # lp + protocolo + criador
+    base_amount: int = 0  # tokens comprados ou vendidos
+    quote_amount: int = 0  # lamports pagos ou recebidos (volume)
 
 
 Event = CurveTrade | CurveCreate | CurveComplete | Migration | PoolTrade
@@ -271,6 +273,8 @@ def _pool_trade(r: _Reader, *, is_buy: bool) -> PoolTrade:
         base_reserves=base_after,
         quote_reserves=quote_after,
         fee_bps=lp_bps + protocol_bps + creator_bps,
+        base_amount=base_amount,
+        quote_amount=quote_amount,
     )
 
 

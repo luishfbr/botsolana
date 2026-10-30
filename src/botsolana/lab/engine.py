@@ -5,7 +5,11 @@ A cada evento de um token:
 2. executa as ordens desse token cujo atraso já passou, com as reservas deste evento
    (latência simulada, sem olhar o futuro);
 3. confere as saídas das posições nesse token;
-4. em trades na curva, confere a entrada de cada estratégia.
+4. confere a entrada das estratégias: as da aba soon em trades na curva, as da aba
+   migrated em trades no pool.
+
+Aba migrated: quando um token visto desde a criação migra, o pool dele é assinado e
+acompanhado por `tracking.migrated_watch_minutes`, mesmo sem posição.
 
 O `tick` (1 s) cobre o que não depende de evento: ordens vencidas sem trade novo,
 saída por tempo ou por falta de trades, limpeza da memória e assinatura dos pools.
@@ -22,12 +26,13 @@ from botsolana.core.clock import BRASILIA
 from botsolana.core.logging import get_logger
 from botsolana.core.money import lamports_to_sol, sol_to_lamports
 from botsolana.lab import curve
-from botsolana.lab.chain.pumpfun import CurveTrade, Event, Migration, events_from_logs
+from botsolana.lab.chain.pumpfun import CurveTrade, Event, Migration, PoolTrade, events_from_logs
 from botsolana.lab.config import ExitRules, LabConfig, StrategyConfig
 from botsolana.lab.ledger import Ledger, Phase, TokenState
 from botsolana.lab.paths import PricePath
 from botsolana.lab.store import Fill, LabStore
 from botsolana.lab.strategies import (
+    Tab,
     entry_blockers,
     entry_snapshot,
     exit_decision,
@@ -57,6 +62,7 @@ class Order:
     reason: str
     fraction: Decimal = ONE
     rules: ExitRules | None = None  # compra: regras de saída no momento da decisão
+    phase: Phase = Phase.CURVE  # compra: onde ela precisa executar (curva ou pool)
     metrics: dict[str, str] = field(default_factory=dict)
 
 
@@ -90,6 +96,7 @@ class LabEngine:
         self._subscribe: set[str] = set()  # pools a assinar no próximo tick
         self._unsubscribe: set[str] = set()
         self._paths: dict[int, PricePath] = {}  # por id da posição
+        self._migrated: dict[str, datetime] = {}  # mint -> migração (aba migrated)
         self._ensure_wallets()
         for position in self._positions():
             self.ledger.watched.add(position.mint)
@@ -137,6 +144,10 @@ class LabEngine:
 
     def _on_token(self, token: TokenState, event: Event, now: datetime) -> None:
         if isinstance(event, Migration):
+            if token.seen_from_creation and self._has_tab("migrated"):
+                self._migrated[token.mint] = now
+                self._subscribe.add(event.pool)
+                self._unsubscribe.discard(event.pool)
             for position in self._positions_on(token.mint):
                 position.pool = event.pool
                 self._store.set_pool(position)
@@ -148,42 +159,49 @@ class LabEngine:
         for position in self._positions_on(token.mint):
             self._check_exit(position, token, now)
         if isinstance(event, CurveTrade):
-            self._check_entries(token, now)
+            self._check_entries(token, now, "soon")
+        elif isinstance(event, PoolTrade) and token.mint in self._migrated:
+            self._check_entries(token, now, "migrated")
 
     # ---------------------------------------------------------------- entradas
 
-    def _check_entries(self, token: TokenState, now: datetime) -> None:
-        if not token.seen_from_creation or token.phase is not Phase.CURVE:
+    def _has_tab(self, tab: Tab) -> bool:
+        return any(s.enabled and s.tab == tab for s in self.config.strategies.values())
+
+    def _check_entries(self, token: TokenState, now: datetime, tab: Tab) -> None:
+        phase = Phase.CURVE if tab == "soon" else Phase.POOL
+        if not token.seen_from_creation or token.phase is not phase:
             return
         wallet_config = self.config.wallet
         needed = wallet_config.trade_size_sol + total_sol(
             buy_costs(wallet_config.trade_size_sol, self.config.execution.costs)
         )
         for name, strategy in self.config.strategies.items():
-            if not strategy.enabled or "pumpfun" not in strategy.launchpads:
+            if not strategy.enabled or strategy.tab != tab or "pumpfun" not in strategy.launchpads:
                 continue
             if (name, token.mint) in self._orders:
                 continue
             wallet = self.wallets[name]
             if wallet.blockers(token.mint, needed, wallet_config):
                 continue
-            if entry_blockers(token, strategy.entry, now, self.sol_usd):
+            if entry_blockers(token, strategy.entry, now, self.sol_usd, tab):
                 continue
-            self._place_buy(name, strategy, token, now)
+            self._place_buy(name, strategy, token, now, phase)
 
     def _place_buy(
-        self, name: str, strategy: StrategyConfig, token: TokenState, now: datetime
+        self, name: str, strategy: StrategyConfig, token: TokenState, now: datetime, phase: Phase
     ) -> None:
         metrics = entry_snapshot(token, now, self.sol_usd)
         self._orders[(name, token.mint)] = Order(
             strategy=name,
             mint=token.mint,
             side="buy",
-            due_at=now + timedelta(milliseconds=self.config.execution.delay_ms),
+            due_at=now + timedelta(milliseconds=self.config.delay_ms_for(name)),
             created_at=now,
             reason="sinal",
             rules=strategy.exit,
             metrics=metrics,
+            phase=phase,
         )
         self.ledger.watched.add(token.mint)
         log.info("lab_entry_signal", strategy=name, mint=token.mint, **metrics)
@@ -215,7 +233,7 @@ class LabEngine:
             strategy=position.strategy,
             mint=position.mint,
             side="sell",
-            due_at=now + timedelta(milliseconds=self.config.execution.delay_ms),
+            due_at=now + timedelta(milliseconds=self.config.delay_ms_for(position.strategy)),
             created_at=now,
             reason=decision.reason.value,
             fraction=decision.fraction,
@@ -228,8 +246,8 @@ class LabEngine:
             order = self._orders[key]
             if order.due_at > now:
                 continue
-            if order.side == "buy" and (token.phase is not Phase.CURVE or not token.tradable):
-                del self._orders[key]  # a curva fechou antes da execução
+            if order.side == "buy" and (token.phase is not order.phase or not token.tradable):
+                del self._orders[key]  # a curva fechou (ou o pool sumiu) antes da execução
                 continue
             fallback = (
                 order.side == "sell"
@@ -379,7 +397,8 @@ class LabEngine:
     def _release(self, mint: str) -> None:
         """Sem posições nem ordens no token: deixa de acompanhar o pool."""
         if (
-            self._positions_on(mint)
+            mint in self._migrated
+            or self._positions_on(mint)
             or any(k[1] == mint for k in self._orders)
             or any(p.mint == mint for p in self._paths.values())
         ):
@@ -406,6 +425,10 @@ class LabEngine:
             token = self.ledger.tokens.get(position.mint)
             if token is not None:
                 self._check_exit(position, token, now)
+        watch = timedelta(minutes=self.config.tracking.migrated_watch_minutes)
+        for mint in [m for m, at in self._migrated.items() if now - at > watch]:
+            del self._migrated[mint]
+            self._release(mint)
         for position_id in [i for i, p in self._paths.items() if p.done(now)]:
             path = self._paths.pop(position_id)
             self._store.record_path(path)
@@ -414,6 +437,7 @@ class LabEngine:
             {p.mint for p in self._positions()}
             | {k[1] for k in self._orders}
             | {p.mint for p in self._paths.values()}
+            | set(self._migrated)
         )
         self.ledger.expire(now, keep)
         subscribe, unsubscribe = self._subscribe, self._unsubscribe

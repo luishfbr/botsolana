@@ -8,7 +8,9 @@ são calculadas aqui a partir dos trades:
 - um token que já existia quando o laboratório ligou fica marcado com
   `seen_from_creation=False`. Os números dele estão incompletos e as estratégias não
   entram nele;
-- tokens com quote diferente de SOL são ignorados.
+- tokens com quote diferente de SOL são ignorados;
+- na migração o histórico de preço recomeça, para que a variação e o volume da janela
+  na aba migrated contem só o pool (como o `priceChange.m5` da DexScreener).
 """
 
 from __future__ import annotations
@@ -47,6 +49,7 @@ class PricePoint:
     at: datetime
     price: Decimal  # SOL por token
     is_buy: bool
+    lamports: int = 0  # volume do trade
 
 
 @dataclass(slots=True)
@@ -63,6 +66,7 @@ class TokenState:
     reserves: curve.Reserves | None = None
     fee_bps: int = 0
     pool: str | None = None
+    migrated_at: datetime | None = None
     last_trade_at: datetime | None = None
     last_chain_timestamp: int = 0
     volume_lamports: int = 0
@@ -107,6 +111,22 @@ class TokenState:
         if price is None or not self.peak_price:
             return None
         return max((self.peak_price - price) * HUNDRED / self.peak_price, Decimal(0))
+
+    @property
+    def pool_sol(self) -> Decimal | None:
+        """SOL de fato no pool (só depois da migração)."""
+        if self.phase is not Phase.POOL or self.reserves is None:
+            return None
+        return lamports_to_sol(self.reserves.sol)
+
+    def minutes_since_migration(self, now: datetime) -> Decimal | None:
+        if self.migrated_at is None:
+            return None
+        return Decimal(int((now - self.migrated_at).total_seconds())) / 60
+
+    def window_volume_sol(self, now: datetime, seconds: int) -> Decimal:
+        start = now - timedelta(seconds=seconds)
+        return lamports_to_sol(sum(p.lamports for p in self.history if p.at >= start))
 
     @property
     def holders(self) -> int:
@@ -179,6 +199,9 @@ class Ledger:
             token = self.tokens.get(event.mint)
             if token is not None:
                 token.pool = event.pool
+                token.migrated_at = now
+                token.history.clear()
+                token.peak_price = None
                 self._pools[event.pool] = event.mint
             return token
         return self._pool_trade(event, now)
@@ -234,7 +257,7 @@ class Ledger:
         delta = event.token_amount if event.is_buy else -event.token_amount
         token.balances[event.user] = token.balances.get(event.user, 0) + delta
         token.last_trade_at = now
-        self._record(token, now, is_buy=event.is_buy)
+        self._record(token, now, is_buy=event.is_buy, lamports=event.sol_amount)
         return token
 
     def add_pool(self, pool: str, mint: str) -> None:
@@ -257,18 +280,21 @@ class Ledger:
         token.phase = Phase.POOL
         token.reserves = curve.Reserves(sol=event.quote_reserves, tokens=event.base_reserves)
         token.fee_bps = event.fee_bps
+        token.volume_lamports += event.quote_amount
         token.trades += 1
+        delta = event.base_amount if event.is_buy else -event.base_amount
+        token.balances[event.user] = token.balances.get(event.user, 0) + delta
         token.last_trade_at = now
-        self._record(token, now, is_buy=event.is_buy)
+        self._record(token, now, is_buy=event.is_buy, lamports=event.quote_amount)
         return token
 
-    def _record(self, token: TokenState, now: datetime, *, is_buy: bool) -> None:
+    def _record(self, token: TokenState, now: datetime, *, is_buy: bool, lamports: int = 0) -> None:
         price = token.price
         if price is None:
             return
         if token.peak_price is None or price > token.peak_price:
             token.peak_price = price
-        token.history.append(PricePoint(now, price, is_buy))
+        token.history.append(PricePoint(now, price, is_buy, lamports))
         horizon = now - timedelta(minutes=self._config.history_minutes)
         # Mantém um ponto antes do horizonte como base da variação.
         while len(token.history) > 1 and token.history[1].at < horizon:

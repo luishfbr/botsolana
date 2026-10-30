@@ -121,13 +121,16 @@ def _mean(values: list[Decimal]) -> Decimal:
 
 
 def grid(trades: list[Trade], config: LabConfig) -> list[Result]:
-    delay = config.execution.delay_ms
     results = []
     for stop, target, minutes in product(STOPS, TARGETS, MAX_MINUTES):
         pnls = [
             pnl_pct(
                 exit_multiple(
-                    t.path, stop_pct=stop, target=target, max_ms=minutes * 60_000, delay_ms=delay
+                    t.path,
+                    stop_pct=stop,
+                    target=target,
+                    max_ms=minutes * 60_000,
+                    delay_ms=config.delay_ms_for(t.strategy),
                 ),
                 config,
             )
@@ -150,7 +153,7 @@ def calibration(trades: list[Trade], config: LabConfig) -> tuple[Decimal, Decima
                 stop_pct=t.rules.stop_loss_pct,
                 target=t.rules.take_profit_multiple,
                 max_ms=int(t.rules.max_holding_minutes * 60_000),
-                delay_ms=config.execution.delay_ms,
+                delay_ms=config.delay_ms_for(t.strategy),
             ),
             config,
         )

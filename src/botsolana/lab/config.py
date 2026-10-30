@@ -62,6 +62,9 @@ class TrackingConfig(_Frozen):
     history_minutes: int = Field(ge=1)  # janela guardada para variação de preço
     # Caminho do preço registrado depois de cada entrada (para o `whatif` das saídas).
     path_minutes: int = Field(default=10, ge=1, le=60)
+    # Aba migrated: por quanto tempo depois da migração o pool é acompanhado (o screener
+    # da Fase 1 reavaliava por 2 h).
+    migrated_watch_minutes: int = Field(default=120, ge=1, le=1440)
 
 
 class ExecutionConfig(_Frozen):
@@ -91,6 +94,7 @@ class EntryFilters(_Frozen):
     min_volume_usd: StrictDecimal | None = None
     max_volume_usd: StrictDecimal | None = None
     min_market_cap_usd: StrictDecimal | None = None
+    min_market_cap_sol: StrictDecimal | None = None
     max_market_cap_usd: StrictDecimal | None = None
     min_age_minutes: StrictDecimal | None = None
     max_age_minutes: StrictDecimal | None = None
@@ -100,12 +104,16 @@ class EntryFilters(_Frozen):
     max_progress_pct: StrictDecimal | None = None
     max_top10_pct: StrictDecimal | None = None
     max_dev_pct: StrictDecimal | None = None
+    # Aba migrated: SOL no pool e minutos desde a migração.
+    min_pool_sol: StrictDecimal | None = None
+    max_minutes_since_migration: StrictDecimal | None = None
     # Janela dos filtros de momento abaixo.
     window_seconds: int = Field(default=120, ge=5, le=3600)
     min_price_change_pct: StrictDecimal | None = None  # variação do preço na janela
     max_price_change_pct: StrictDecimal | None = None  # não compra o topo da arrancada
     min_net_buys: int | None = None  # compras menos vendas na janela
     min_trades_in_window: int | None = Field(default=None, ge=0)
+    min_window_volume_pct_of_mcap: StrictDecimal | None = None  # volume da janela / mcap
     # Queda desde o maior preço do token: mínimo = esperar correção; máximo = não pegar
     # token que já desabou.
     min_drawdown_from_peak_pct: StrictDecimal | None = None
@@ -137,7 +145,11 @@ class ExitRules(_Frozen):
 
 class StrategyConfig(_Frozen):
     enabled: bool = True
+    # soon: compra na curva; migrated: compra no pool depois da migração.
+    tab: Literal["soon", "migrated"] = "soon"
     launchpads: tuple[Launchpad, ...] = ("pumpfun",)
+    # Latência própria da estratégia (A7 do estudo); ausente = `execution.delay_ms`.
+    delay_ms: int | None = Field(default=None, ge=0, le=30_000)
     entry: EntryFilters
     exit: ExitRules
 
@@ -162,6 +174,13 @@ class LabConfig(_Frozen):
             if not name.replace("_", "").isalnum() or len(name) > 40:
                 raise ValueError(f"nome de estratégia inválido: {name!r}")
         return self
+
+    def delay_ms_for(self, strategy: str) -> int:
+        """Latência simulada de uma estratégia (a geral, se ela não tem a sua)."""
+        config = self.strategies.get(strategy)
+        if config is not None and config.delay_ms is not None:
+            return config.delay_ms
+        return self.execution.delay_ms
 
 
 def parse_lab_config(text: str) -> LabConfig:
