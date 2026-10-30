@@ -1,0 +1,89 @@
+# Runbook — Laboratório de paper trading rápido
+
+Simulação com carteiras fictícias de 5 SOL por estratégia, a partir dos trades do pump.fun lidos em tempo real da blockchain (ADR 0025). Não usa Docker, Postgres, carteira nem chave.
+
+## Rodar
+
+```bash
+caffeinate -dimsu uv run python -m botsolana.lab
+```
+
+- `caffeinate` impede o Mac de dormir: se ele dormir, o feed para e as posições ficam sem preço até voltar.
+- O terminal mostra cada compra e venda simulada e, a cada 30 s, um resumo por estratégia (patrimônio marcado a mercado, resultado, trades fechados, acerto e posições abertas), mais o estado do feed e o atraso.
+- O log detalhado (JSON, com as métricas de cada entrada) fica em `data/lab.log`.
+- Os trades ficam em `data/lab.sqlite`. Ao reiniciar, as carteiras e as posições abertas voltam de lá.
+- Para parar: `Ctrl+C`.
+
+Nos primeiros ~18 min depois de ligar, quase não há entradas. O laboratório só opera tokens que viu nascer, porque os números dos tokens anteriores ficariam incompletos.
+
+## Relatório
+
+```bash
+uv run python -m botsolana.lab report
+```
+
+Mostra, por estratégia, os trades, o acerto, o P&L em SOL, o P&L médio por trade e o resultado sobre a banca, além dos últimos trades fechados. Funciona com o bot rodando ou parado.
+
+Para análises mais finas, abra o SQLite. A tabela `positions` tem as métricas do momento da entrada em `entry_metrics` (JSON) e a tabela `fills` tem cada execução:
+
+```bash
+sqlite3 data/lab.sqlite "select strategy, symbol, exit_reason, cost_sol, proceeds_sol, entry_metrics from positions order by id desc limit 20"
+```
+
+## Mudar estratégias com o bot rodando
+
+Edite `config/lab.yaml` e salve. Em até 5 s, o terminal mostra uma destas mensagens:
+
+- `✔ config recarregada`: as próximas entradas já usam a versão nova;
+- `⚠ lab.yaml com erro`: nada mudou, e o erro diz o campo. Corrija e salve de novo.
+
+| Quero... | Faça |
+| --- | --- |
+| Testar uma variação | Copie uma estratégia com outro nome. Ela ganha uma carteira nova de 5 SOL. |
+| Pausar uma estratégia | `enabled: false`. As posições abertas continuam saindo pelas regras. |
+| Mudar uma saída | Mude o `exit:`. Vale para as **próximas** posições; as abertas seguem as regras com que entraram. |
+| Tirar um filtro | Apague a linha (filtro ausente = não aplicado). |
+
+### Filtros de entrada disponíveis
+
+| Campo | O que mede |
+| --- | --- |
+| `min_volume_usd` / `max_volume_usd` | volume desde a criação, em US$ |
+| `min_market_cap_usd` / `max_market_cap_usd` | market cap, em US$ |
+| `min_age_minutes` / `max_age_minutes` | idade do token |
+| `min_holders` | carteiras com saldo (só compras e vendas na curva) |
+| `min_fees_sol` | taxas pagas ao protocolo e ao criador |
+| `min_progress_pct` / `max_progress_pct` | quanto da curva já foi vendido (100% = migra) |
+| `max_top10_pct` | % do supply nos 10 maiores holders |
+| `max_dev_pct` | % do supply com o criador |
+| `window_seconds` | janela dos três filtros abaixo (padrão 120 s) |
+| `min_price_change_pct` | variação do preço na janela |
+| `min_net_buys` | compras menos vendas na janela |
+| `min_trades_in_window` | número de trades na janela |
+
+### Saídas, na ordem em que são checadas
+
+1. `stale_exit_minutes`: sem nenhum trade no token por esse tempo.
+2. `stop_loss_pct`: queda desde a entrada. Depois da parcial, com `breakeven_after_partial: true`, o stop sobe para o preço de entrada.
+3. `take_profit_multiple` + `take_profit_sell_fraction`: no alvo, vende essa fração (1 = tudo).
+4. `max_holding_minutes`: tempo máximo na posição.
+
+As mudanças em `feed`, `wallet.initial_sol` e `tracking` só valem depois de reiniciar.
+
+## Problemas comuns
+
+| Sintoma | O que fazer |
+| --- | --- |
+| `feed DESCONECTADO` no resumo | A RPC pública caiu ou limitou. O laboratório reconecta sozinho, com espera crescente. Se durar mais de alguns minutos, veja `lab_feed_disconnected` em `data/lab.log`. |
+| `SOL sem cotação` | A Binance e a CoinGecko falharam. Os filtros em US$ bloqueiam as entradas até a cotação voltar. |
+| Atraso acima de 5 s | O Mac ou a rede estão lentos. As entradas continuam, mas o resultado fica pior que o real. |
+| Começar do zero | Pare o bot e apague `data/lab.sqlite`. |
+
+## Limitações
+
+Ver o ADR 0025. Em resumo:
+
+- holders não contam transferências diretas;
+- fees não incluem prioridade nem Jito;
+- não há MEV além da penalidade fixa de 1%;
+- só pump.fun, por enquanto.
