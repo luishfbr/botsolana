@@ -70,6 +70,7 @@ class TokenState:
     trades: int = 0
     balances: dict[str, int] = field(default_factory=dict)
     history: deque[PricePoint] = field(default_factory=deque)
+    peak_price: Decimal | None = None  # maior preço visto desde que o token é acompanhado
 
     # ---------------------------------------------------------------- métricas
 
@@ -98,6 +99,14 @@ class TokenState:
         if self.reserves is None or self.reserves.real_tokens is None:
             return None
         return curve.progress_pct(self.reserves.real_tokens, self.initial_real_tokens)
+
+    @property
+    def drawdown_pct(self) -> Decimal | None:
+        """Queda do preço atual em relação ao pico (0 = no pico)."""
+        price = self.price
+        if price is None or not self.peak_price:
+            return None
+        return max((self.peak_price - price) * HUNDRED / self.peak_price, Decimal(0))
 
     @property
     def holders(self) -> int:
@@ -257,6 +266,8 @@ class Ledger:
         price = token.price
         if price is None:
             return
+        if token.peak_price is None or price > token.peak_price:
+            token.peak_price = price
         token.history.append(PricePoint(now, price, is_buy))
         horizon = now - timedelta(minutes=self._config.history_minutes)
         # Mantém um ponto antes do horizonte como base da variação.

@@ -109,6 +109,8 @@ def test_padre_filter_accepts_a_hot_young_token() -> None:
         ({"max_progress_pct": "1"}, "progresso_pct"),
         ({"max_top10_pct": "1"}, "top10_pct"),
         ({"min_net_buys": 100}, "compras_menos_vendas"),
+        ({"max_price_change_pct": "10"}, "variacao_pct"),
+        ({"min_drawdown_from_peak_pct": "10"}, "queda_do_pico_pct"),
     ],
 )
 def test_each_filter_blocks(override: dict[str, object], reason: str) -> None:
@@ -174,3 +176,26 @@ def test_take_profit_sells_the_configured_fraction() -> None:
     )
     assert decision is not None
     assert decision.fraction == Decimal("0.5")
+
+
+def test_drawdown_from_peak_after_a_dump() -> None:
+    ledger = Ledger(LAB_CONFIG.tracking)
+    fake = FakeCurve(MINT, T0)
+    ledger.apply(fake.create(), T0)
+    buys = [fake.buy(f"u{i}", Decimal(2), T0) for i in range(10)]
+    for trade in buys:
+        ledger.apply(trade, T0)
+    token = ledger.tokens[MINT]
+    assert token.drawdown_pct == 0
+    for i in range(5):  # metade dos compradores vende
+        ledger.apply(fake.sell(f"u{i}", buys[i].token_amount, T0), T0)
+    drawdown = token.drawdown_pct
+    assert drawdown is not None
+    assert 30 < drawdown < 80
+
+    pullback = EntryFilters(
+        min_drawdown_from_peak_pct=Decimal(20), max_drawdown_from_peak_pct=Decimal(90)
+    )
+    assert entry_blockers(token, pullback, T0, SOL_USD) == []
+    crashed = EntryFilters(max_drawdown_from_peak_pct=Decimal(10))
+    assert entry_blockers(token, crashed, T0, SOL_USD)[0].startswith("queda_do_pico_pct")

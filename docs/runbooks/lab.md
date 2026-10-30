@@ -57,7 +57,8 @@ Edite `config/lab.yaml` e salve. Em até 5 s, o terminal mostra uma destas mensa
 | `max_top10_pct` | % do supply nos 10 maiores holders |
 | `max_dev_pct` | % do supply com o criador |
 | `window_seconds` | janela dos três filtros abaixo (padrão 120 s) |
-| `min_price_change_pct` | variação do preço na janela |
+| `min_price_change_pct` / `max_price_change_pct` | variação do preço na janela (o máximo evita comprar o topo da arrancada) |
+| `min_drawdown_from_peak_pct` / `max_drawdown_from_peak_pct` | queda desde o maior preço do token (mínimo = esperar correção; máximo = não pegar token que já desabou) |
 | `min_net_buys` | compras menos vendas na janela |
 | `min_trades_in_window` | número de trades na janela |
 

@@ -9,10 +9,35 @@ from pathlib import Path
 
 from botsolana.lab import curve
 from botsolana.lab.chain.pumpfun import CurveCreate, CurveTrade
-from botsolana.lab.config import LabConfig, load_lab_config
+from botsolana.lab.config import (
+    EntryFilters,
+    ExitRules,
+    LabConfig,
+    StrategyConfig,
+    load_lab_config,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
-LAB_CONFIG: LabConfig = load_lab_config(ROOT / "config" / "lab.yaml")
+REAL_CONFIG: LabConfig = load_lab_config(ROOT / "config" / "lab.yaml")
+# Estratégia fixa dos testes: o filtro "soon" do autor com saída parcial + stop na entrada.
+# Independe das estratégias do lab.yaml, que mudam a cada rodada.
+TEST_STRATEGY = StrategyConfig(
+    entry=EntryFilters(
+        min_volume_usd=Decimal(5000),
+        min_market_cap_usd=Decimal(9000),
+        max_age_minutes=Decimal(18),
+        min_holders=5,
+        min_fees_sol=Decimal("0.05"),
+    ),
+    exit=ExitRules(
+        stop_loss_pct=Decimal(25),
+        take_profit_multiple=Decimal("1.5"),
+        take_profit_sell_fraction=Decimal("0.5"),
+        max_holding_minutes=Decimal(15),
+        stale_exit_minutes=Decimal(3),
+    ),
+)
+LAB_CONFIG: LabConfig = REAL_CONFIG.model_copy(update={"strategies": {"padre_soon": TEST_STRATEGY}})
 CREATOR = "Creator1111111111111111111111111111111111111"
 FEE_BPS = 95
 CREATOR_FEE_BPS = 30

@@ -9,7 +9,7 @@ from botsolana.lab.reload import ConfigWatcher
 from botsolana.lab.store import LabStore
 from botsolana.lab.wallet import Wallet
 
-from .helpers import LAB_CONFIG, ROOT, FakeCurve
+from .helpers import LAB_CONFIG, REAL_CONFIG, ROOT, FakeCurve
 
 T0 = datetime(2026, 10, 30, 12, 0, tzinfo=UTC)
 MINT = "Mint111111111111111111111111111111111111111"
@@ -205,3 +205,8 @@ def test_sell_after_a_dump_to_the_floor_gets_our_own_sol_back(tmp_path: Path) ->
     assert MINT not in engine.wallets["padre_soon"].open
     # Comprou depois de 31 compradores e vendeu no piso: perde muito, mas não tudo.
     assert position.proceeds_sol > Decimal("0.05")
+
+
+def test_versioned_lab_yaml_is_valid() -> None:
+    assert REAL_CONFIG.strategies
+    assert all(s.enabled for s in REAL_CONFIG.strategies.values())

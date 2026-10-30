@@ -101,8 +101,13 @@ class EntryFilters(_Frozen):
     # Janela dos filtros de momento abaixo.
     window_seconds: int = Field(default=120, ge=5, le=3600)
     min_price_change_pct: StrictDecimal | None = None  # variação do preço na janela
+    max_price_change_pct: StrictDecimal | None = None  # não compra o topo da arrancada
     min_net_buys: int | None = None  # compras menos vendas na janela
     min_trades_in_window: int | None = Field(default=None, ge=0)
+    # Queda desde o maior preço do token: mínimo = esperar correção; máximo = não pegar
+    # token que já desabou.
+    min_drawdown_from_peak_pct: StrictDecimal | None = None
+    max_drawdown_from_peak_pct: StrictDecimal | None = None
 
 
 class ExitRules(_Frozen):

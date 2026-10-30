@@ -83,6 +83,8 @@ def entry_blockers(
         _below("progresso_pct", token.progress_pct, filters.min_progress_pct),
         _above("progresso_pct", token.progress_pct, filters.max_progress_pct),
         _below("holders", token.holders, filters.min_holders),
+        _below("queda_do_pico_pct", token.drawdown_pct, filters.min_drawdown_from_peak_pct),
+        _above("queda_do_pico_pct", token.drawdown_pct, filters.max_drawdown_from_peak_pct),
     ]
     blockers = [b for b in cheap if b]
     if blockers:
@@ -90,6 +92,7 @@ def entry_blockers(
 
     needs_window = (
         filters.min_price_change_pct is not None
+        or filters.max_price_change_pct is not None
         or filters.min_net_buys is not None
         or filters.min_trades_in_window is not None
     )
@@ -99,6 +102,7 @@ def entry_blockers(
             b
             for b in (
                 _below("variacao_pct", change, filters.min_price_change_pct),
+                _above("variacao_pct", change, filters.max_price_change_pct),
                 _below("compras_menos_vendas", buys - sells, filters.min_net_buys),
                 _below("trades_janela", buys + sells, filters.min_trades_in_window),
             )
@@ -132,6 +136,7 @@ def entry_snapshot(token: TokenState, now: datetime, sol_usd: Decimal | None) ->
         "dev_pct": token.dev_pct(),
         "progresso_pct": token.progress_pct,
         "variacao_2min_pct": change,
+        "queda_do_pico_pct": token.drawdown_pct,
         "compras_2min": buys,
         "vendas_2min": sells,
         "trades": token.trades,
