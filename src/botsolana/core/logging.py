@@ -16,7 +16,7 @@ import logging
 import re
 import sys
 from collections.abc import MutableMapping
-from typing import Any
+from typing import Any, TextIO
 
 import structlog
 from pydantic import SecretStr
@@ -51,16 +51,20 @@ def redact_secrets(
     return event_dict
 
 
-def configure_logging(service: str, level: str = "INFO", *, cache: bool = True) -> None:
+def configure_logging(
+    service: str, level: str = "INFO", *, cache: bool = True, stream: TextIO | None = None
+) -> None:
     """Configura structlog e o logging padrão para emitir JSON no stdout.
 
     `cache=False` só em testes, para o logger seguir o stdout capturado pelo pytest.
+    `stream`: outro destino (ex.: arquivo do laboratório, que usa o terminal para o resumo).
     """
+    out = stream or sys.stdout
     numeric_level = logging.getLevelNamesMapping().get(level.upper())
     if numeric_level is None:
         raise ValueError(f"nível de log inválido: {level}")
 
-    logging.basicConfig(format="%(message)s", stream=sys.stdout, level=numeric_level, force=True)
+    logging.basicConfig(format="%(message)s", stream=out, level=numeric_level, force=True)
     # O httpx registra cada requisição com a URL completa em INFO; algumas URLs levam
     # chave de API na query string (Helius). Só avisos e erros dessas bibliotecas passam.
     for noisy in QUIET_LOGGERS:
@@ -76,7 +80,7 @@ def configure_logging(service: str, level: str = "INFO", *, cache: bool = True) 
             structlog.processors.JSONRenderer(),
         ],
         wrapper_class=structlog.make_filtering_bound_logger(numeric_level),
-        logger_factory=structlog.PrintLoggerFactory(),
+        logger_factory=structlog.PrintLoggerFactory(file=stream),
         cache_logger_on_first_use=cache,
     )
     structlog.contextvars.clear_contextvars()
