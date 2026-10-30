@@ -129,7 +129,49 @@ Arquivo final. Ficaram 13 posições abertas quando o bot parou, e elas não ent
   1. Com várias horas de dados, alguma estratégia tem média > 0 com o IC acima de zero?
   2. O resultado muda conforme o horário?
   3. O alvo de 1,5x supera o de 1,3x nos mesmos tokens?
-- **Resultado:** *em andamento.*
+- **Resultado:** encerrada às 14:20 (2 h 41 min). 205 trades fechados, e 2 posições ficaram abertas fora da conta.
+
+#### Análise final (30/10, 14:22)
+
+| Estratégia | Tokens | Acerto | Média por token | IC 95% | P&L SOL | Banca |
+| --- | --- | --- | --- | --- | --- | --- |
+| padre_soon_fast_exit | 95 | 34% | −10,4% | [−17,6; −3,4] | −2,520 | −50,4% |
+| soon_maduro | 55 | 27% | −12,3% | [−20,1; −4,0] | −1,723 | −34,5% |
+| soon_maduro_alvo_1_5 | 55 | 20% | −13,4% | [−22,2; −4,1] | −1,878 | −37,6% |
+
+- **Pela primeira vez, as três estratégias passaram de 50 tokens, e todas tiveram o IC inteiro abaixo de zero.**
+- **A referência bateu o stop da carteira** (patrimônio ≤ 2,5 SOL) às 13:13 e parou de operar. Por isso não tem trades às 14h, e o pareado ficou com só 30 tokens.
+- **Saídas:**
+
+  | Estratégia | Alvo | Stop |
+  | --- | --- | --- |
+  | referência | +24,3% (29) | −28,4% (59) |
+  | `maduro` | +33,7% (13) | −28,8% (38) |
+  | `alvo_1_5` | +58,1% (8) | −28,6% (42) |
+
+  Ao todo, os 139 stops tiveram média de −28,6%, contra os −15% configurados. Mesmo o alvo de 1,5x não compensa, porque é atingido raramente.
+- **`whatif` (195 caminhos):**
+  - a calibração bateu (−10,7% estimado contra −11,1% real);
+  - a melhor saída ficou em −6,3% (alvo de 1,2x).
+
+  Mudar a saída de novo não resolve.
+- **Por hora:**
+  - referência: 11h deu +3,4%, 12h deu −15,0% e 13h deu −14,1%;
+  - `maduro`: 11h deu −9,0%, 12h −4,2%, 13h −11,7% e 14h −27,3%.
+
+  Nenhuma hora é positiva com amostra razoável.
+- **Pareado (30 tokens em comum):** o `maduro` ficou 1,7 ponto melhor que a referência, IC [−10,4; +14,2]. Sem efeito.
+- **Cortes candidatos da parcial, conferidos contra as rodadas 2 e 3:**
+
+  | Corte | Rodada 4 | Rodada 3 | Rodada 2 | Conclusão |
+  | --- | --- | --- | --- | --- |
+  | Queda ≥ 10% desde o pico (referência) | +4,1% (22) contra −14,8% | +14,5% (3) contra −12,5% | **−14,3%** (6) contra +0,1% | inconsistente |
+  | Mcap ≥ $15k (referência) | +35,2% (6) contra −13,5% | **−38,4%** (8) contra −3,8% | +27,8% (3) contra −5,2% | inconsistente |
+  | Top 10 ≥ 30% | ≈ igual na referência; pior no `maduro` (−18,9% contra −8,5%) | — | pior | sem efeito estável |
+  | Idade ≥ 60 s (referência) | −8,6% contra −11,2% | pior | pior | sem efeito |
+
+- **Feed:** 97 desconexões durante a rodada, a maioria entre 12h e 13h. Os reconectes foram rápidos e não explicam o resultado.
+- **Decisão:** *pendente do autor.* Ver as opções na resposta de 30/10, 14:22: parar de variar a entrada da aba *soon* em pump.fun; seguir para a H1 (migrados) e/ou atacar a latência/assimetria da saída.
 
 #### Análise parcial 1 (30/10, 12:41 — 1 h de dados, 94 trades fechados)
 
@@ -182,13 +224,18 @@ Só a referência passou de 50 tokens. Os `maduro` têm 15 tokens, e isso ainda 
 | C1 | Comprar na aprovação do screener (migrados) perde muito | backtest de 21/10, −62% | serviço `paper` desligado na prática |
 | C2 | Segurar posição depois da parcial perde: o despejo vai ao piso num bloco só | rodadas 1 e 2 | saída rápida, vendendo tudo no alvo |
 | C3 | Curva ≥ 80% na entrada é armadilha | rodada 2 (−15%/token) e rodada 3 (−43%/token) | `max_progress_pct: 80` desde a rodada 4 |
-| C4 | O stop realizado sai bem pior que o configurado (gap) | todas as rodadas: −15% virou −22% em média. Na rodada 4 parcial: −26,7% em 59 stops, e 3 dos 21 alvos saíram com prejuízo | considerar nas contas de expectativa: com stop real de ~−26% e alvo de ~+18%, é preciso acertar ~60% |
+| C4 | O stop realizado sai bem pior que o configurado (gap) | todas as rodadas: −15% virou −22% em média. Na rodada 4: −28,6% em 139 stops, e 3 dos 50 alvos saíram com prejuízo | considerar nas contas de expectativa: com stop real de ~−28% e alvo de ~+25%, é preciso acertar ~53%; acertamos 20–34% |
+| C5 | Entrar na aba *soon* do pump.fun com o filtro do padre perde, mesmo com a curva < 80% | referência abaixo de 80%: −4% (r2), −6% (r3), −10,4% na r4 com IC [−17,6; −3,4] e 95 tokens | não insistir em variações de entrada nessa aba sem uma mudança estrutural |
 
 ### Refutado ou sem efeito
 
 | Hipótese | Resultado |
 | --- | --- |
-| `soon_maduro` (idade ≥ 3 min) é lucrativo | +9,4% na rodada 2 e −27,6% na rodada 3: não se sustentou sozinho |
+| `soon_maduro` (idade ≥ 3 min) é lucrativo | +9,4% na rodada 2, −27,6% na rodada 3 e −12,3% na rodada 4 (55 tokens, IC [−20,1; −4,0]) |
+| A1: entrar depois da primeira chacoalhada (`maduro` × referência) | rodada 4: +1,7 ponto pareado, IC [−10; +14]; sem efeito |
+| A2: alvo de 1,5x é melhor que 1,3x | rodada 4, mesmos 55 tokens: −13,4% contra −12,3%; o `whatif` prefere 1,2x |
+| A4: top 10 > 30% piora | rodada 4: sem diferença na referência, pior no `maduro`; sem efeito estável |
+| A6: queda ≥ 10% desde o pico / mcap ≥ $15k | bons na rodada 4, mas com sinal trocado em outra rodada cada um |
 | Esperar uma correção desde o pico (`pullback`) | −9,9% na rodada 2 |
 | Curva perto da migração (80–95%) | −10,3% na rodada 2, e confirmado ruim pelo C3 |
 | Esperar 1 min de vida | o pior da rodada 1 (−17,8%) |
@@ -199,12 +246,9 @@ Só a referência passou de 50 tokens. Os `maduro` têm 15 tokens, e isso ainda 
 
 | # | Hipótese | Indício | Como testar |
 | --- | --- | --- | --- |
-| A1 | Entrar depois da primeira chacoalhada ajuda (efeito de alternância) | pareado na rodada 2: −1,7% contra +13,3%. **Contra** na rodada 4 parcial: o `maduro` ficou 6,8 pontos pior, IC [−17; +1] | rodada 4 completa, pareado `maduro` × referência |
-| A2 | Alvo de 1,5x é melhor que 1,3x | maiores vitórias na rodada 3 (+42%, +47%). Na rodada 4 parcial, −11,8% contra −14,4%, dentro do ruído, e o `whatif` prefere 1,2x | rodada 4 completa + `whatif` |
-| A3 | O resultado depende do horário e do momento do mercado | rodadas 2 e 3 opostas em sequência. Na rodada 4, 11h deu +3,4% e 12h deu −17,7% | rodada 4, dividida por hora |
-| A4 | Top 10 > 30% piora | rodada 2: −5,9% contra −1,6%. **Invertido** na rodada 4 parcial: −6,9% (≥ 30%) contra −13,4% | rodada 4 completa, dividida por token |
-| A6 | Entrar depois de uma queda ≥ 10% desde o pico ajuda | rodada 4 parcial: +4,5% (17 tokens) contra −15,4% (47 tokens) | dados novos. O `pullback` da rodada 2 perdeu, então é preciso cuidado |
+| A3 | O resultado depende do horário e do momento do mercado | rodadas 2 e 3 opostas em sequência; na rodada 4, nenhuma hora foi positiva com amostra razoável | só vale testar se alguma estratégia for positiva em algum período |
 | A5 | H1 (migrados: alta ≥ 25% + volume) | não executada | rodar o teste pré-registrado ou a aba *migrated* no lab |
+| A7 | A latência de 1 s mais o despejo em bloco criam a assimetria da saída (C4) | 3 alvos que viraram −20% a −70% em menos de 1 s; stop médio de −28,6% | rodar com `delay_ms` menor (cenário otimista) e ver se o sinal muda |
 
 ## 7. Arquivos e comandos
 
