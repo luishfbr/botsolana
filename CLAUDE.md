@@ -3,6 +3,7 @@
 Este arquivo define como o projeto é construído. Vale para qualquer sessão do Claude e para qualquer pessoa que contribua. Se algo aqui conflitar com um pedido pontual, pergunte antes de seguir.
 
 Documento de requisitos: `docs/requisitos.md` (cópia do projeto "Bot Solana" no claude.ai).
+Estudo da estratégia (diário do laboratório): `docs/analises/estudo-laboratorio.md` — ver seção 8.
 
 ---
 
@@ -135,3 +136,23 @@ Uma tarefa só está pronta quando:
 3. não introduz segredos nem portas expostas;
 4. a documentação foi atualizada (README, ADR ou runbook, conforme o caso);
 5. está num commit no padrão da seção 2.
+
+## 8. Estudo da estratégia
+
+`docs/analises/estudo-laboratorio.md` é a fonte de verdade do que já foi testado, o que foi confirmado, o que foi refutado e o que está em aberto.
+
+- **Consultar antes** de propor ou mudar estratégia, filtro, saída ou parâmetro do `config/lab.yaml`, e sempre que houver dúvida sobre o que já se sabe. Não repetir hipótese já refutada sem um motivo novo.
+- **Atualizar ao fim de cada rodada e de cada análise**, no modelo da seção 8 do documento:
+  - resultados por estratégia;
+  - achados, com a divisão por token;
+  - mudanças no conhecimento consolidado;
+  - a decisão do autor.
+
+  Atualizar no mesmo commit da mudança de estratégia que a análise motivou.
+- **Seguir o protocolo de análise** da seção 4 do documento:
+  - contar tokens, não trades;
+  - pelo menos 50 tokens por estratégia;
+  - IC 95% por bootstrap;
+  - validar com dados novos;
+  - manter uma referência intacta.
+- **Registrar também os erros:** bugs que invalidaram dados, conclusões revistas e correções de rumo.

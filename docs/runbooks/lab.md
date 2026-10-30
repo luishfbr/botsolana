@@ -1,5 +1,7 @@
 # Runbook — Laboratório de paper trading rápido
 
+Histórico, resultados e conhecimento acumulado: [estudo do laboratório](../analises/estudo-laboratorio.md), que deve ser lido antes de mudar estratégias.
+
 Simulação com carteiras fictícias de 5 SOL por estratégia, a partir dos trades do pump.fun lidos em tempo real da blockchain (ADR 0025). Não usa Docker, Postgres, carteira nem chave.
 
 ## Rodar
