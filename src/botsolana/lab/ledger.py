@@ -1,0 +1,285 @@
+"""Estado em memória de cada token, montado a partir dos eventos on-chain (ADR 0025).
+
+As métricas do padre (volume, market cap, idade, holders, top 10, dev, fees, progresso)
+são calculadas aqui a partir dos trades:
+
+- holders e saldos contam só compras e vendas na curva. Transferências diretas não
+  aparecem nos eventos;
+- um token que já existia quando o laboratório ligou fica marcado com
+  `seen_from_creation=False`. Os números dele estão incompletos e as estratégias não
+  entram nele;
+- tokens com quote diferente de SOL são ignorados.
+"""
+
+from __future__ import annotations
+
+import heapq
+from collections import deque
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from enum import StrEnum
+
+from botsolana.core.money import lamports_to_sol
+from botsolana.lab import curve
+from botsolana.lab.chain.pumpfun import (
+    CurveComplete,
+    CurveCreate,
+    CurveTrade,
+    Event,
+    Migration,
+    PoolTrade,
+)
+from botsolana.lab.config import TrackingConfig
+
+HUNDRED = Decimal(100)
+TOP_HOLDERS = 10
+
+
+class Phase(StrEnum):
+    CURVE = "curve"  # negociando na curva
+    MIGRATING = "migrating"  # curva completa, pool ainda sem preço
+    POOL = "pool"  # negociando no PumpSwap
+
+
+@dataclass(frozen=True, slots=True)
+class PricePoint:
+    at: datetime
+    price: Decimal  # SOL por token
+    is_buy: bool
+
+
+@dataclass(slots=True)
+class TokenState:
+    mint: str
+    seen_from_creation: bool
+    first_seen_at: datetime
+    created_at: datetime | None = None
+    symbol: str = ""
+    creator: str | None = None
+    total_supply: int = curve.DEFAULT_TOTAL_SUPPLY
+    initial_real_tokens: int = curve.DEFAULT_INITIAL_REAL_TOKENS
+    phase: Phase = Phase.CURVE
+    reserves: curve.Reserves | None = None
+    fee_bps: int = 0
+    pool: str | None = None
+    last_trade_at: datetime | None = None
+    last_chain_timestamp: int = 0
+    volume_lamports: int = 0
+    fees_lamports: int = 0
+    trades: int = 0
+    balances: dict[str, int] = field(default_factory=dict)
+    history: deque[PricePoint] = field(default_factory=deque)
+
+    # ---------------------------------------------------------------- métricas
+
+    @property
+    def price(self) -> Decimal | None:
+        return curve.price_sol(self.reserves) if self.reserves else None
+
+    @property
+    def market_cap_sol(self) -> Decimal | None:
+        if self.reserves is None:
+            return None
+        return curve.market_cap_sol(self.reserves, self.total_supply)
+
+    @property
+    def volume_sol(self) -> Decimal:
+        return lamports_to_sol(self.volume_lamports)
+
+    @property
+    def fees_sol(self) -> Decimal:
+        return lamports_to_sol(self.fees_lamports)
+
+    @property
+    def progress_pct(self) -> Decimal | None:
+        if self.phase is not Phase.CURVE:
+            return HUNDRED
+        if self.reserves is None or self.reserves.real_tokens is None:
+            return None
+        return curve.progress_pct(self.reserves.real_tokens, self.initial_real_tokens)
+
+    @property
+    def holders(self) -> int:
+        return sum(1 for amount in self.balances.values() if amount > 0)
+
+    def top10_pct(self) -> Decimal:
+        top = heapq.nlargest(TOP_HOLDERS, self.balances.values())
+        return Decimal(sum(a for a in top if a > 0)) * HUNDRED / Decimal(self.total_supply)
+
+    def dev_pct(self) -> Decimal | None:
+        if self.creator is None:
+            return None
+        held = max(self.balances.get(self.creator, 0), 0)
+        return Decimal(held) * HUNDRED / Decimal(self.total_supply)
+
+    def age(self, now: datetime) -> timedelta | None:
+        return now - self.created_at if self.created_at else None
+
+    def window(self, now: datetime, seconds: int) -> tuple[Decimal | None, int, int]:
+        """(variação % do preço, compras, vendas) nos últimos `seconds`."""
+        start = now - timedelta(seconds=seconds)
+        base: Decimal | None = None
+        buys = sells = 0
+        for point in self.history:
+            if point.at < start:
+                base = point.price  # último preço antes da janela
+                continue
+            if base is None:
+                base = point.price
+            if point.is_buy:
+                buys += 1
+            else:
+                sells += 1
+        current = self.price
+        if base is None or current is None or base <= 0:
+            return None, buys, sells
+        return (current / base - 1) * HUNDRED, buys, sells
+
+    @property
+    def tradable(self) -> bool:
+        return self.phase is not Phase.MIGRATING and self.reserves is not None
+
+
+class Ledger:
+    def __init__(self, config: TrackingConfig) -> None:
+        self._config = config
+        self.tokens: dict[str, TokenState] = {}
+        self._pools: dict[str, str] = {}  # pool -> mint
+        self._ignored: set[str] = set()  # quote diferente de SOL
+        # Tokens com posição: acompanhados mesmo sem ter sido vistos desde a criação
+        # (ex.: posição restaurada depois de reiniciar). Os outros tokens antigos são
+        # ignorados, para não encher a memória com o mercado inteiro.
+        self.watched: set[str] = set()
+
+    def reconfigure(self, config: TrackingConfig) -> None:
+        self._config = config
+
+    def apply(self, event: Event, now: datetime) -> TokenState | None:
+        """Aplica um evento; devolve o token afetado (ou `None` se ignorado)."""
+        if isinstance(event, CurveCreate):
+            return self._create(event, now)
+        if isinstance(event, CurveTrade):
+            return self._trade(event, now)
+        if isinstance(event, CurveComplete):
+            token = self.tokens.get(event.mint)
+            if token is not None:
+                token.phase = Phase.MIGRATING
+            return token
+        if isinstance(event, Migration):
+            token = self.tokens.get(event.mint)
+            if token is not None:
+                token.pool = event.pool
+                self._pools[event.pool] = event.mint
+            return token
+        return self._pool_trade(event, now)
+
+    def _create(self, event: CurveCreate, now: datetime) -> TokenState | None:
+        if not event.sol_quote:
+            self._ignored.add(event.mint)
+            return None
+        token = self.tokens.get(event.mint)
+        if token is None:
+            token = TokenState(mint=event.mint, seen_from_creation=True, first_seen_at=now)
+            self.tokens[event.mint] = token
+        token.created_at = datetime.fromtimestamp(event.timestamp, UTC)
+        token.symbol = event.symbol[:20]
+        token.creator = event.creator
+        token.total_supply = event.token_total_supply or curve.DEFAULT_TOTAL_SUPPLY
+        token.initial_real_tokens = event.real_token_reserves or curve.DEFAULT_INITIAL_REAL_TOKENS
+        if token.reserves is None:
+            token.reserves = curve.Reserves(
+                sol=event.virtual_sol_reserves,
+                tokens=event.virtual_token_reserves,
+                real_sol=0,
+                real_tokens=event.real_token_reserves,
+            )
+        return token
+
+    def _trade(self, event: CurveTrade, now: datetime) -> TokenState | None:
+        if not event.sol_quote or event.mint in self._ignored:
+            return None
+        if event.virtual_sol_reserves <= 0 or event.virtual_token_reserves <= 0:
+            return None
+        token = self.tokens.get(event.mint)
+        if token is None:
+            if event.mint not in self.watched:
+                return None
+            token = TokenState(mint=event.mint, seen_from_creation=False, first_seen_at=now)
+            self.tokens[event.mint] = token
+        if token.creator is None:
+            token.creator = event.creator
+        # Eventos fora de ordem não voltam o preço; os volumes contam do mesmo jeito.
+        if event.timestamp >= token.last_chain_timestamp:
+            token.last_chain_timestamp = event.timestamp
+            token.reserves = curve.Reserves(
+                sol=event.virtual_sol_reserves,
+                tokens=event.virtual_token_reserves,
+                real_sol=event.real_sol_reserves,
+                real_tokens=event.real_token_reserves,
+            )
+            token.fee_bps = event.fee_bps + event.creator_fee_bps
+        token.volume_lamports += event.sol_amount
+        token.fees_lamports += event.fee + event.creator_fee
+        token.trades += 1
+        delta = event.token_amount if event.is_buy else -event.token_amount
+        token.balances[event.user] = token.balances.get(event.user, 0) + delta
+        token.last_trade_at = now
+        self._record(token, now, is_buy=event.is_buy)
+        return token
+
+    def add_pool(self, pool: str, mint: str) -> None:
+        """Pool conhecido de antes (posição restaurada)."""
+        self._pools[pool] = mint
+        token = self.tokens.get(mint)
+        if token is not None:
+            token.pool = pool
+
+    def _pool_trade(self, event: PoolTrade, now: datetime) -> TokenState | None:
+        mint = self._pools.get(event.pool)
+        if mint is None:
+            return None
+        token = self.tokens.get(mint)
+        if token is None:
+            token = TokenState(
+                mint=mint, seen_from_creation=False, first_seen_at=now, pool=event.pool
+            )
+            self.tokens[mint] = token
+        token.phase = Phase.POOL
+        token.reserves = curve.Reserves(sol=event.quote_reserves, tokens=event.base_reserves)
+        token.fee_bps = event.fee_bps
+        token.trades += 1
+        token.last_trade_at = now
+        self._record(token, now, is_buy=event.is_buy)
+        return token
+
+    def _record(self, token: TokenState, now: datetime, *, is_buy: bool) -> None:
+        price = token.price
+        if price is None:
+            return
+        token.history.append(PricePoint(now, price, is_buy))
+        horizon = now - timedelta(minutes=self._config.history_minutes)
+        # Mantém um ponto antes do horizonte como base da variação.
+        while len(token.history) > 1 and token.history[1].at < horizon:
+            token.history.popleft()
+
+    def expire(self, now: datetime, keep: set[str]) -> int:
+        """Remove tokens velhos ou parados que não têm posição. Devolve quantos saíram."""
+        max_age = timedelta(minutes=self._config.max_token_age_minutes)
+        stale = timedelta(minutes=self._config.stale_minutes)
+        gone = [
+            mint
+            for mint, token in self.tokens.items()
+            if mint not in keep
+            and (
+                now - token.first_seen_at > max_age
+                or now - (token.last_trade_at or token.first_seen_at) > stale
+            )
+        ]
+        for mint in gone:
+            token = self.tokens.pop(mint)
+            if token.pool:
+                self._pools.pop(token.pool, None)
+        if len(self._ignored) > 100_000:
+            self._ignored.clear()
+        return len(gone)

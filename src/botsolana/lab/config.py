@@ -1,0 +1,169 @@
+"""Configuração do laboratório: leitura e validação de `config/lab.yaml` (ADR 0025).
+
+- Mesmo padrão de `core/config.py`: campo desconhecido é erro e dinheiro nunca é float.
+- O arquivo é relido com o processo rodando (`lab/reload.py`). Um arquivo inválido é
+  recusado e a versão anterior continua valendo.
+- Filtro de entrada `None` (ou ausente) não é aplicado.
+- Os tetos de `core/limits.py` são da operação real e não valem aqui: o laboratório
+  só simula e nunca toca em carteira.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Literal, Self
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+
+from botsolana.core.config import ConfigError, CostsConfig, _require_https
+from botsolana.core.money import StrictDecimal
+
+Launchpad = Literal["pumpfun"]  # LaunchLab/bonk e Meteora DBC (jup, bags) vêm depois
+
+
+class _Frozen(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+
+class FeedConfig(_Frozen):
+    rpc_ws_url: str
+    commitment: Literal["processed", "confirmed"]
+    reconnect_initial_seconds: int = Field(ge=1)
+    reconnect_max_seconds: int = Field(ge=1)
+    ping_interval_seconds: int = Field(ge=5)
+    # Assinaturas já vistas (a mesma transação chega mais de uma vez).
+    dedup_signatures: int = Field(ge=1000)
+
+    @model_validator(mode="after")
+    def _secure(self) -> Self:
+        if not self.rpc_ws_url.startswith("wss://"):
+            raise ValueError("rpc_ws_url deve usar wss://")
+        return self
+
+
+class SolUsdConfig(_Frozen):
+    binance_url: str
+    coingecko_url: str
+    cache_seconds: int = Field(ge=5)
+    timeout_seconds: int = Field(ge=1)
+
+    @model_validator(mode="after")
+    def _https(self) -> Self:
+        _require_https(self.binance_url)
+        _require_https(self.coingecko_url)
+        return self
+
+
+class TrackingConfig(_Frozen):
+    # Token sem posição sai da memória depois disso (mantém o processo leve).
+    max_token_age_minutes: int = Field(ge=1)
+    stale_minutes: int = Field(ge=1)  # sem nenhum trade nesse tempo: sai da memória
+    history_minutes: int = Field(ge=1)  # janela guardada para variação de preço
+
+
+class ExecutionConfig(_Frozen):
+    # A ordem é executada com as reservas do primeiro evento depois desse atraso.
+    delay_ms: int = Field(ge=0, le=30_000)
+    costs: CostsConfig
+
+
+class WalletConfig(_Frozen):
+    initial_sol: StrictDecimal
+    trade_size_sol: StrictDecimal
+    max_open_positions: int = Field(ge=1)
+    stop_below_sol: StrictDecimal  # patrimônio abaixo disso: a estratégia para de entrar
+
+    @model_validator(mode="after")
+    def _ranges(self) -> Self:
+        if not (0 < self.trade_size_sol <= self.initial_sol):
+            raise ValueError("trade_size_sol deve estar entre 0 e initial_sol")
+        if not (0 <= self.stop_below_sol < self.initial_sol):
+            raise ValueError("stop_below_sol deve ser menor que initial_sol")
+        return self
+
+
+class EntryFilters(_Frozen):
+    """Filtros no estilo do padre. Todos opcionais; os presentes precisam passar."""
+
+    min_volume_usd: StrictDecimal | None = None
+    max_volume_usd: StrictDecimal | None = None
+    min_market_cap_usd: StrictDecimal | None = None
+    max_market_cap_usd: StrictDecimal | None = None
+    min_age_minutes: StrictDecimal | None = None
+    max_age_minutes: StrictDecimal | None = None
+    min_holders: int | None = Field(default=None, ge=0)
+    min_fees_sol: StrictDecimal | None = None
+    min_progress_pct: StrictDecimal | None = None
+    max_progress_pct: StrictDecimal | None = None
+    max_top10_pct: StrictDecimal | None = None
+    max_dev_pct: StrictDecimal | None = None
+    # Janela dos filtros de momento abaixo.
+    window_seconds: int = Field(default=120, ge=5, le=3600)
+    min_price_change_pct: StrictDecimal | None = None  # variação do preço na janela
+    min_net_buys: int | None = None  # compras menos vendas na janela
+    min_trades_in_window: int | None = Field(default=None, ge=0)
+
+
+class ExitRules(_Frozen):
+    """Saídas, nesta ordem: sem trades, corte de perda (ou stop na entrada), alvo, tempo."""
+
+    stop_loss_pct: StrictDecimal
+    take_profit_multiple: StrictDecimal
+    take_profit_sell_fraction: StrictDecimal  # 1 = vende tudo no alvo
+    breakeven_after_partial: bool = True  # depois da parcial, o resto sai no preço de entrada
+    max_holding_minutes: StrictDecimal
+    stale_exit_minutes: StrictDecimal  # sem nenhum trade no token nesse tempo: vende
+
+    @model_validator(mode="after")
+    def _ranges(self) -> Self:
+        if not (0 < self.stop_loss_pct < 100):
+            raise ValueError("stop_loss_pct deve estar entre 0 e 100")
+        if self.take_profit_multiple <= 1:
+            raise ValueError("take_profit_multiple deve ser maior que 1")
+        if not (0 < self.take_profit_sell_fraction <= 1):
+            raise ValueError("take_profit_sell_fraction deve estar em (0, 1]")
+        if self.max_holding_minutes <= 0 or self.stale_exit_minutes <= 0:
+            raise ValueError("tempos de saída devem ser positivos")
+        return self
+
+
+class StrategyConfig(_Frozen):
+    enabled: bool = True
+    launchpads: tuple[Launchpad, ...] = ("pumpfun",)
+    entry: EntryFilters
+    exit: ExitRules
+
+
+class ReportConfig(_Frozen):
+    summary_seconds: int = Field(ge=5)
+
+
+class LabConfig(_Frozen):
+    schema_version: Literal[1]
+    feed: FeedConfig
+    sol_usd: SolUsdConfig
+    tracking: TrackingConfig
+    execution: ExecutionConfig
+    wallet: WalletConfig
+    report: ReportConfig
+    strategies: dict[str, StrategyConfig]
+
+    @model_validator(mode="after")
+    def _names(self) -> Self:
+        for name in self.strategies:
+            if not name.replace("_", "").isalnum() or len(name) > 40:
+                raise ValueError(f"nome de estratégia inválido: {name!r}")
+        return self
+
+
+def parse_lab_config(text: str) -> LabConfig:
+    try:
+        raw = yaml.safe_load(text)
+        return LabConfig.model_validate(raw)
+    except (yaml.YAMLError, ValidationError) as exc:
+        raise ConfigError(f"lab.yaml inválido: {exc}") from exc
+
+
+def load_lab_config(path: Path) -> LabConfig:
+    return parse_lab_config(path.read_text(encoding="utf-8"))

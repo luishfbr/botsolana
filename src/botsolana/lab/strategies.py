@@ -1,0 +1,167 @@
+"""Filtros de entrada e regras de saída das estratégias do laboratório (ADR 0025).
+
+Funções puras: o motor junta token, posição e relógio e pergunta aqui o que fazer.
+
+- Entrada: devolve os motivos que impedem a entrada; vazio = pode entrar. Os filtros
+  baratos vêm antes, para que o top 10 (que ordena saldos) só rode quando precisa.
+- Saída, na ordem: sem trades, corte de perda (ou stop na entrada depois da parcial),
+  alvo (parcial ou total) e tempo.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from decimal import Decimal
+from enum import StrEnum
+
+from botsolana.lab.config import EntryFilters, ExitRules
+from botsolana.lab.ledger import Phase, TokenState
+
+HUNDRED = Decimal(100)
+ONE = Decimal(1)
+SECONDS_PER_MINUTE = Decimal(60)
+
+
+class ExitReason(StrEnum):
+    STALE = "sem_trades"
+    STOP_LOSS = "stop_loss"
+    BREAKEVEN = "stop_na_entrada"
+    TAKE_PROFIT = "alvo"
+    TIME = "tempo"
+
+
+@dataclass(frozen=True, slots=True)
+class ExitDecision:
+    reason: ExitReason
+    fraction: Decimal  # do saldo restante; 1 = tudo
+
+
+def _minutes(delta: timedelta) -> Decimal:
+    return Decimal(int(delta.total_seconds())) / SECONDS_PER_MINUTE
+
+
+def _below(name: str, value: Decimal | int | None, limit: Decimal | int | None) -> str | None:
+    if limit is None:
+        return None
+    if value is None:
+        return f"{name}: sem dado"
+    return f"{name} {value:.2f} < {limit}" if value < limit else None
+
+
+def _above(name: str, value: Decimal | int | None, limit: Decimal | int | None) -> str | None:
+    if limit is None:
+        return None
+    if value is None:
+        return f"{name}: sem dado"
+    return f"{name} {value:.2f} > {limit}" if value > limit else None
+
+
+def entry_blockers(
+    token: TokenState, filters: EntryFilters, now: datetime, sol_usd: Decimal | None
+) -> list[str]:
+    """Motivos que impedem a entrada neste token. Para no primeiro bloco que falhar."""
+    if not token.seen_from_creation:
+        return ["token não visto desde a criação"]
+    if token.phase is not Phase.CURVE or token.reserves is None:
+        return ["fora da curva"]
+
+    age = token.age(now)
+    age_min = _minutes(age) if age is not None else None
+    mcap_sol = token.market_cap_sol
+    volume_usd = token.volume_sol * sol_usd if sol_usd else None
+    mcap_usd = mcap_sol * sol_usd if sol_usd and mcap_sol is not None else None
+
+    cheap = [
+        _above("idade_min", age_min, filters.max_age_minutes),
+        _below("idade_min", age_min, filters.min_age_minutes),
+        _below("volume_usd", volume_usd, filters.min_volume_usd),
+        _above("volume_usd", volume_usd, filters.max_volume_usd),
+        _below("mcap_usd", mcap_usd, filters.min_market_cap_usd),
+        _above("mcap_usd", mcap_usd, filters.max_market_cap_usd),
+        _below("fees_sol", token.fees_sol, filters.min_fees_sol),
+        _below("progresso_pct", token.progress_pct, filters.min_progress_pct),
+        _above("progresso_pct", token.progress_pct, filters.max_progress_pct),
+        _below("holders", token.holders, filters.min_holders),
+    ]
+    blockers = [b for b in cheap if b]
+    if blockers:
+        return blockers
+
+    needs_window = (
+        filters.min_price_change_pct is not None
+        or filters.min_net_buys is not None
+        or filters.min_trades_in_window is not None
+    )
+    if needs_window:
+        change, buys, sells = token.window(now, filters.window_seconds)
+        blockers += [
+            b
+            for b in (
+                _below("variacao_pct", change, filters.min_price_change_pct),
+                _below("compras_menos_vendas", buys - sells, filters.min_net_buys),
+                _below("trades_janela", buys + sells, filters.min_trades_in_window),
+            )
+            if b
+        ]
+    if filters.max_top10_pct is not None:
+        top10 = _above("top10_pct", token.top10_pct(), filters.max_top10_pct)
+        if top10:
+            blockers.append(top10)
+    if filters.max_dev_pct is not None:
+        dev = _above("dev_pct", token.dev_pct(), filters.max_dev_pct)
+        if dev:
+            blockers.append(dev)
+    return blockers
+
+
+def entry_snapshot(token: TokenState, now: datetime, sol_usd: Decimal | None) -> dict[str, str]:
+    """Métricas do token no momento da entrada, gravadas para análise posterior."""
+    age = token.age(now)
+    mcap = token.market_cap_sol
+    change, buys, sells = token.window(now, 120)
+    values: dict[str, object] = {
+        "idade_s": int(age.total_seconds()) if age else None,
+        "mcap_sol": mcap,
+        "mcap_usd": mcap * sol_usd if mcap is not None and sol_usd else None,
+        "volume_sol": token.volume_sol,
+        "volume_usd": token.volume_sol * sol_usd if sol_usd else None,
+        "fees_sol": token.fees_sol,
+        "holders": token.holders,
+        "top10_pct": token.top10_pct(),
+        "dev_pct": token.dev_pct(),
+        "progresso_pct": token.progress_pct,
+        "variacao_2min_pct": change,
+        "compras_2min": buys,
+        "vendas_2min": sells,
+        "trades": token.trades,
+        "sol_usd": sol_usd,
+    }
+    return {
+        k: (f"{v:.4f}" if isinstance(v, Decimal) else str(v))
+        for k, v in values.items()
+        if v is not None
+    }
+
+
+def exit_decision(
+    *,
+    rules: ExitRules,
+    multiple: Decimal,
+    held: timedelta,
+    since_last_trade: timedelta,
+    partial_done: bool,
+) -> ExitDecision | None:
+    """`multiple`: preço à vista / preço efetivo de entrada."""
+    if _minutes(since_last_trade) >= rules.stale_exit_minutes:
+        return ExitDecision(ExitReason.STALE, ONE)
+    if partial_done and rules.breakeven_after_partial:
+        if multiple <= ONE:
+            return ExitDecision(ExitReason.BREAKEVEN, ONE)
+    elif multiple <= ONE - rules.stop_loss_pct / HUNDRED:
+        return ExitDecision(ExitReason.STOP_LOSS, ONE)
+    if not partial_done and multiple >= rules.take_profit_multiple:
+        return ExitDecision(ExitReason.TAKE_PROFIT, rules.take_profit_sell_fraction)
+    if _minutes(held) >= rules.max_holding_minutes:
+        return ExitDecision(ExitReason.TIME, ONE)
+    return None
