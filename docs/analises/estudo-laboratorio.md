@@ -131,6 +131,48 @@ Arquivo final. Ficaram 13 posições abertas quando o bot parou, e elas não ent
   3. O alvo de 1,5x supera o de 1,3x nos mesmos tokens?
 - **Resultado:** *em andamento.*
 
+#### Análise parcial 1 (30/10, 12:41 — 1 h de dados, 94 trades fechados)
+
+| Estratégia | Tokens | Acerto | Média por token | IC 95% | P&L SOL |
+| --- | --- | --- | --- | --- | --- |
+| padre_soon_fast_exit | 64 | 22/64 | −10,1% | [−18,3; −1,7] | −1,643 |
+| soon_maduro | 15 | 4/15 | −14,4% | [−29,0; −0,7] | −0,550 |
+| soon_maduro_alvo_1_5 | 15 | 3/15 | −11,8% | [−30,4; +8,0] | −0,451 |
+
+Só a referência passou de 50 tokens. Os `maduro` têm 15 tokens, e isso ainda não permite conclusão. Nenhum token repetiu dentro da mesma estratégia. Os símbolos repetidos (`odds` ×4, `UBER` ×3, `Chutou` ×3) são cópias com mints diferentes.
+
+- **A referência perdeu com o IC inteiro abaixo de zero.** O teto de 80% não bastou: abaixo de 80%, ela fez −4,3% na rodada 2, −6,1% na rodada 3 e −10,1% agora.
+- **Assimetria da saída é o problema estrutural:**
+  - os alvos renderam +17,7% em média;
+  - os stops renderam −26,3% em média (59 stops no total, média −26,7%, pior −81%).
+
+  Para empatar, seria preciso acertar ~60%. A referência acerta 34%.
+- **Alvo com prejuízo:** em 3 dos 21 alvos, o preço cruzou 1,3x e despejou antes de a venda sair, 1 s depois:
+  - CMI: −70%. Foi de 1,43x a 0,29x em 600 ms.
+  - Chutou: −70%.
+  - YOBS: −20%.
+
+  Todos tinham menos de 20 s de vida. É o mesmo gap do C4, agora do lado do ganho.
+- **Duração mediana:** 9 s na referência, 42 s no `maduro` e 78 s no `alvo_1_5`.
+- **Por hora (A3):** a referência fez +3,4% às 11h (23 tokens) e −17,7% às 12h (41 tokens). Mudou de novo dentro da mesma sessão.
+- **Pareado `maduro` × referência (A1):** nos 15 tokens em comum, o `maduro` ficou 6,8 pontos pior, IC [−17,0; +1,1]. Isso vai contra o A1.
+- **Alvo 1,5x × 1,3x (A2):** os dois entraram nos mesmos 15 tokens:
+  - 1,5x: −11,8%;
+  - 1,3x: −14,4%.
+
+  A diferença está dentro do ruído. No `whatif` com os 83 caminhos, as melhores linhas são de alvo 1,2x, e todas são negativas (a melhor deu −7,2%). A calibração bateu: −9,7% estimado contra −10,1% real.
+- **Top 10 (A4):** o efeito saiu invertido.
+  - Top 10 ≥ 30%: −6,9% (33 tokens).
+  - Top 10 < 30%: −13,4% (31 tokens).
+- **Indícios novos na referência:**
+  - **Idade:** abaixo de 60 s deu −13,9% (49 tokens), e 60 s ou mais deu +2,5% (15 tokens). Nas rodadas 2 e 3 esse corte não separou: −3,1% contra −7,9%, e −4,9% contra −12,1%. Não é robusto.
+  - **Queda desde o pico:** 10% ou mais deu +4,5% (17 tokens), menos de 10% deu −15,4%.
+  - **Mcap:** acima de $15k deu +42,6%, mas são só 4 tokens.
+  - **Curva:** abaixo de 50% deu +44,7%, mas são só 3 tokens.
+
+  Todos esses números vêm da mesma amostra. São só candidatos para testar com dados novos.
+- **Decisão:** manter a rodada rodando hoje sem mudanças. O autor deixou o bot rodando.
+
 ## 6. Conhecimento consolidado
 
 ### Confirmado (repetiu com dados novos)
@@ -140,7 +182,7 @@ Arquivo final. Ficaram 13 posições abertas quando o bot parou, e elas não ent
 | C1 | Comprar na aprovação do screener (migrados) perde muito | backtest de 21/10, −62% | serviço `paper` desligado na prática |
 | C2 | Segurar posição depois da parcial perde: o despejo vai ao piso num bloco só | rodadas 1 e 2 | saída rápida, vendendo tudo no alvo |
 | C3 | Curva ≥ 80% na entrada é armadilha | rodada 2 (−15%/token) e rodada 3 (−43%/token) | `max_progress_pct: 80` desde a rodada 4 |
-| C4 | O stop realizado sai bem pior que o configurado (gap) | todas as rodadas: −15% virou −22% em média | considerar nas contas de expectativa |
+| C4 | O stop realizado sai bem pior que o configurado (gap) | todas as rodadas: −15% virou −22% em média. Na rodada 4 parcial: −26,7% em 59 stops, e 3 dos 21 alvos saíram com prejuízo | considerar nas contas de expectativa: com stop real de ~−26% e alvo de ~+18%, é preciso acertar ~60% |
 
 ### Refutado ou sem efeito
 
@@ -157,10 +199,11 @@ Arquivo final. Ficaram 13 posições abertas quando o bot parou, e elas não ent
 
 | # | Hipótese | Indício | Como testar |
 | --- | --- | --- | --- |
-| A1 | Entrar depois da primeira chacoalhada ajuda (efeito de alternância) | pareado na rodada 2: −1,7% contra +13,3% | rodada 4, pareado `maduro` × referência |
-| A2 | Alvo de 1,5x é melhor que 1,3x | maiores vitórias na rodada 3 (+42%, +47%) | rodada 4 + `whatif` |
-| A3 | O resultado depende do horário e do momento do mercado | rodadas 2 e 3 opostas em sequência | rodada 4, dividida por hora |
-| A4 | Top 10 > 30% piora | rodada 2: −5,9% contra −1,6% | rodada 4, dividida por token |
+| A1 | Entrar depois da primeira chacoalhada ajuda (efeito de alternância) | pareado na rodada 2: −1,7% contra +13,3%. **Contra** na rodada 4 parcial: o `maduro` ficou 6,8 pontos pior, IC [−17; +1] | rodada 4 completa, pareado `maduro` × referência |
+| A2 | Alvo de 1,5x é melhor que 1,3x | maiores vitórias na rodada 3 (+42%, +47%). Na rodada 4 parcial, −11,8% contra −14,4%, dentro do ruído, e o `whatif` prefere 1,2x | rodada 4 completa + `whatif` |
+| A3 | O resultado depende do horário e do momento do mercado | rodadas 2 e 3 opostas em sequência. Na rodada 4, 11h deu +3,4% e 12h deu −17,7% | rodada 4, dividida por hora |
+| A4 | Top 10 > 30% piora | rodada 2: −5,9% contra −1,6%. **Invertido** na rodada 4 parcial: −6,9% (≥ 30%) contra −13,4% | rodada 4 completa, dividida por token |
+| A6 | Entrar depois de uma queda ≥ 10% desde o pico ajuda | rodada 4 parcial: +4,5% (17 tokens) contra −15,4% (47 tokens) | dados novos. O `pullback` da rodada 2 perdeu, então é preciso cuidado |
 | A5 | H1 (migrados: alta ≥ 25% + volume) | não executada | rodar o teste pré-registrado ou a aba *migrated* no lab |
 
 ## 7. Arquivos e comandos
