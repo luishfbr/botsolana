@@ -29,6 +29,7 @@ tracking:
   max_token_age_minutes: 60        # Token sem posição sai da memória depois de 1 h
   stale_minutes: 10                # ...ou depois de 10 min sem nenhum trade
   history_minutes: 10              # Histórico de preço guardado por token
+  path_minutes: 10                 # Caminho do preço gravado depois de cada entrada (whatif)
 
 execution:
   delay_ms: 1000                   # Latência simulada entre decidir e executar
@@ -48,11 +49,12 @@ wallet:                            # Uma carteira destas por estratégia (decis�
 report:
   summary_seconds: 30              # Resumo no terminal
 
-# Rodada 2 (30/10): as estratégias variam a ENTRADA e usam a mesma saída rápida.
-# Descartadas na análise de 30/10 (12 tokens): padre_soon, padre_soon_strict,
-# fast_exit_1_2x e fast_exit_idade_1min. Posições abertas delas continuam até sair.
+# Rodada 3 (30/10): soon_maduro foi o melhor da rodada 2 (+8,4%/trade em 15 trades, sem
+# significância ainda). Ele fica INTACTO como referência; as variações rodam ao lado, com
+# dados novos. Descartadas: soon_perto_migracao e soon_pullback (rodada 2, negativas);
+# padre_soon, padre_soon_strict, fast_exit_1_2x e fast_exit_idade_1min (rodada 1).
 strategies:
-  # Referência: o filtro do padre como está, com saída rápida.
+  # Referência geral: o filtro do padre como está.
   padre_soon_fast_exit:
     launchpads: [pumpfun]
     entry:
@@ -61,32 +63,14 @@ strategies:
       min_holders: 5
       min_fees_sol: "0.05"
       max_age_minutes: "18"
-    exit:                          # Saída do padre_soon_fast_exit em todas: só a entrada varia
+    exit:                          # Saída rápida (rodada 2)
       stop_loss_pct: "15"
       take_profit_multiple: "1.3"
       take_profit_sell_fraction: "1"
       max_holding_minutes: "5"
       stale_exit_minutes: "2"
 
-  # Mais perto da migração (a referência entra com a curva em ~61-76%).
-  soon_perto_migracao:
-    launchpads: [pumpfun]
-    entry:
-      min_volume_usd: "5000"
-      min_market_cap_usd: "9000"
-      min_holders: 5
-      min_fees_sol: "0.05"
-      max_age_minutes: "18"
-      min_progress_pct: "80"
-      max_progress_pct: "95"
-    exit:                          # Saída do padre_soon_fast_exit em todas: só a entrada varia
-      stop_loss_pct: "15"
-      take_profit_multiple: "1.3"
-      take_profit_sell_fraction: "1"
-      max_holding_minutes: "5"
-      stale_exit_minutes: "2"
-
-  # Só tokens que sobreviveram ao primeiro despejo.
+  # Referência da rodada 3: só tokens que sobreviveram ao primeiro despejo. NÃO MEXER.
   soon_maduro:
     launchpads: [pumpfun]
     entry:
@@ -96,14 +80,51 @@ strategies:
       min_fees_sol: "0.05"
       min_age_minutes: "3"
       max_age_minutes: "18"
-    exit:                          # Saída do padre_soon_fast_exit em todas: só a entrada varia
+    exit:                          # Saída rápida (rodada 2)
       stop_loss_pct: "15"
       take_profit_multiple: "1.3"
       take_profit_sell_fraction: "1"
       max_holding_minutes: "5"
       stale_exit_minutes: "2"
 
-  # Não compra o topo da arrancada (as perdas de 30/10 entraram com +150% a +360% em 2 min).
+  # soon_maduro sem token concentrado nem parado (perdas de Peep e Qwen na rodada 2).
+  soon_maduro_v2:
+    launchpads: [pumpfun]
+    entry:
+      min_volume_usd: "5000"
+      min_market_cap_usd: "9000"
+      min_holders: 5
+      min_fees_sol: "0.05"
+      min_age_minutes: "3"
+      max_age_minutes: "18"
+      max_top10_pct: "35"
+      window_seconds: 120
+      min_trades_in_window: 20
+    exit:                          # Saída rápida (rodada 2)
+      stop_loss_pct: "15"
+      take_profit_multiple: "1.3"
+      take_profit_sell_fraction: "1"
+      max_holding_minutes: "5"
+      stale_exit_minutes: "2"
+
+  # soon_maduro com alvo maior: estamos saindo cedo demais? (Qwen fez +49%.)
+  soon_maduro_alvo_1_5:
+    launchpads: [pumpfun]
+    entry:
+      min_volume_usd: "5000"
+      min_market_cap_usd: "9000"
+      min_holders: 5
+      min_fees_sol: "0.05"
+      min_age_minutes: "3"
+      max_age_minutes: "18"
+    exit:                          # Alvo 1,5x; resto igual
+      stop_loss_pct: "15"
+      take_profit_multiple: "1.5"
+      take_profit_sell_fraction: "1"
+      max_holding_minutes: "5"
+      stale_exit_minutes: "2"
+
+  # Não compra o topo da arrancada (2º melhor da rodada 2: +1,8%/trade).
   soon_sem_topo:
     launchpads: [pumpfun]
     entry:
@@ -114,25 +135,7 @@ strategies:
       max_age_minutes: "18"
       window_seconds: 120
       max_price_change_pct: "100"
-    exit:                          # Saída do padre_soon_fast_exit em todas: só a entrada varia
-      stop_loss_pct: "15"
-      take_profit_multiple: "1.3"
-      take_profit_sell_fraction: "1"
-      max_holding_minutes: "5"
-      stale_exit_minutes: "2"
-
-  # Espera uma correção desde o pico, mas não pega token que já desabou.
-  soon_pullback:
-    launchpads: [pumpfun]
-    entry:
-      min_volume_usd: "5000"
-      min_market_cap_usd: "9000"
-      min_holders: 5
-      min_fees_sol: "0.05"
-      max_age_minutes: "18"
-      min_drawdown_from_peak_pct: "25"
-      max_drawdown_from_peak_pct: "50"
-    exit:                          # Saída do padre_soon_fast_exit em todas: só a entrada varia
+    exit:                          # Saída rápida (rodada 2)
       stop_loss_pct: "15"
       take_profit_multiple: "1.3"
       take_profit_sell_fraction: "1"
