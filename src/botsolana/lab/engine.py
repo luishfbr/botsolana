@@ -25,6 +25,7 @@ from botsolana.lab import curve
 from botsolana.lab.chain.pumpfun import CurveTrade, Event, Migration, events_from_logs
 from botsolana.lab.config import ExitRules, LabConfig, StrategyConfig
 from botsolana.lab.ledger import Ledger, Phase, TokenState
+from botsolana.lab.paths import PricePath
 from botsolana.lab.store import Fill, LabStore
 from botsolana.lab.strategies import (
     entry_blockers,
@@ -88,6 +89,7 @@ class LabEngine:
         self._orders: dict[tuple[str, str], Order] = {}  # (estratégia, mint)
         self._subscribe: set[str] = set()  # pools a assinar no próximo tick
         self._unsubscribe: set[str] = set()
+        self._paths: dict[int, PricePath] = {}  # por id da posição
         self._ensure_wallets()
         for position in self._positions():
             self.ledger.watched.add(position.mint)
@@ -140,6 +142,9 @@ class LabEngine:
                 self._store.set_pool(position)
                 self._subscribe.add(event.pool)
         self._execute_due(token, now)
+        for path in self._paths.values():
+            if path.mint == token.mint:
+                path.update(now, token.price)
         for position in self._positions_on(token.mint):
             self._check_exit(position, token, now)
         if isinstance(event, CurveTrade):
@@ -272,6 +277,15 @@ class LabEngine:
         )
         wallet.opened(position)
         position.id = self._store.open_position(position, fill, order.metrics)
+        path = PricePath(
+            position_id=position.id,
+            mint=token.mint,
+            entry_price=entry_price,
+            opened_at=now,
+            horizon=timedelta(minutes=self.config.tracking.path_minutes),
+        )
+        path.update(now, token.price)
+        self._paths[position.id] = path
         self.stats.entries += 1
         log.info(
             "lab_buy",
@@ -364,7 +378,11 @@ class LabEngine:
 
     def _release(self, mint: str) -> None:
         """Sem posições nem ordens no token: deixa de acompanhar o pool."""
-        if self._positions_on(mint) or any(k[1] == mint for k in self._orders):
+        if (
+            self._positions_on(mint)
+            or any(k[1] == mint for k in self._orders)
+            or any(p.mint == mint for p in self._paths.values())
+        ):
             return
         self.ledger.watched.discard(mint)
         token = self.ledger.tokens.get(mint)
@@ -388,7 +406,15 @@ class LabEngine:
             token = self.ledger.tokens.get(position.mint)
             if token is not None:
                 self._check_exit(position, token, now)
-        keep = {p.mint for p in self._positions()} | {k[1] for k in self._orders}
+        for position_id in [i for i, p in self._paths.items() if p.done(now)]:
+            path = self._paths.pop(position_id)
+            self._store.record_path(path)
+            self._release(path.mint)
+        keep = (
+            {p.mint for p in self._positions()}
+            | {k[1] for k in self._orders}
+            | {p.mint for p in self._paths.values()}
+        )
         self.ledger.expire(now, keep)
         subscribe, unsubscribe = self._subscribe, self._unsubscribe
         self._subscribe, self._unsubscribe = set(), set()

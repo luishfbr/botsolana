@@ -3,6 +3,7 @@
 Uso:
     uv run python -m botsolana.lab            # roda (Ctrl+C para parar)
     uv run python -m botsolana.lab report     # relatório a partir do SQLite
+    uv run python -m botsolana.lab whatif [estratégia]  # outras saídas nos mesmos trades
 
 Variáveis opcionais: BOTSOLANA_LAB_CONFIG (padrão config/lab.yaml) e
 BOTSOLANA_LAB_DATA (padrão data/).
@@ -26,6 +27,7 @@ from botsolana.lab.prices import fetch_sol_usd
 from botsolana.lab.reload import ConfigWatcher
 from botsolana.lab.report import live_summary, sqlite_report
 from botsolana.lab.store import LabStore
+from botsolana.lab.whatif import whatif_report
 from botsolana.providers.http import ProviderError, build_client
 
 log = get_logger(__name__)
@@ -105,6 +107,10 @@ def main(argv: list[str]) -> int:
     config = load_lab_config(config_path)
     if argv[1:2] == ["report"]:
         print(sqlite_report(data / "lab.sqlite", config.wallet.initial_sol))
+        return 0
+    if argv[1:2] == ["whatif"]:
+        strategy = argv[2] if len(argv) > 2 else None
+        print(whatif_report(data / "lab.sqlite", config, strategy))
         return 0
     data.mkdir(parents=True, exist_ok=True)
     with (data / "lab.log").open("a", encoding="utf-8", buffering=1) as log_file:

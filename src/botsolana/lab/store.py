@@ -18,6 +18,7 @@ from pathlib import Path
 
 from botsolana.core.clock import ensure_utc
 from botsolana.lab.config import ExitRules, WalletConfig
+from botsolana.lab.paths import PricePath
 from botsolana.lab.wallet import Position, Wallet
 
 SCHEMA = """
@@ -52,8 +53,17 @@ CREATE TABLE IF NOT EXISTS fills (
     costs_sol TEXT NOT NULL,
     reason TEXT NOT NULL
 );
+-- Colunas acrescentadas depois da primeira versão ficam em `_ADDED_COLUMNS`.
 CREATE INDEX IF NOT EXISTS positions_open ON positions (closed_at) WHERE closed_at IS NULL;
 """
+
+
+# Colunas novas em bancos já existentes (o SQLite não tem ADD COLUMN IF NOT EXISTS).
+_ADDED_COLUMNS = {
+    "path_json": "TEXT",  # [[ms desde a entrada, múltiplo], ...] (lab/paths.py)
+    "max_multiple": "TEXT",
+    "min_multiple": "TEXT",
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,6 +85,13 @@ class LabStore:
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.execute("PRAGMA foreign_keys=ON")
         self._db.executescript(SCHEMA)
+        existing = {row[1] for row in self._db.execute("PRAGMA table_info(positions)")}
+        with self._db:
+            for name, kind in _ADDED_COLUMNS.items():
+                if name not in existing:
+                    # Nomes e tipos vêm de `_ADDED_COLUMNS`, fixos no código.
+                    sql = f"ALTER TABLE positions ADD COLUMN {name} {kind}"
+                    self._db.execute(sql)
 
     def close(self) -> None:
         self._db.close()
@@ -126,6 +143,19 @@ class LabStore:
         with self._db:
             self._db.execute(
                 "UPDATE positions SET pool = ? WHERE id = ?", (position.pool, position.id)
+            )
+
+    def record_path(self, path: PricePath) -> None:
+        with self._db:
+            self._db.execute(
+                "UPDATE positions SET path_json = ?, max_multiple = ?, min_multiple = ?"
+                " WHERE id = ?",
+                (
+                    path.to_json(),
+                    str(path.max_multiple) if path.max_multiple is not None else None,
+                    str(path.min_multiple) if path.min_multiple is not None else None,
+                    path.position_id,
+                ),
             )
 
     def _insert_fill(self, position_id: int, fill: Fill) -> None:

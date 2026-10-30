@@ -60,6 +60,8 @@ class TrackingConfig(_Frozen):
     max_token_age_minutes: int = Field(ge=1)
     stale_minutes: int = Field(ge=1)  # sem nenhum trade nesse tempo: sai da memória
     history_minutes: int = Field(ge=1)  # janela guardada para variação de preço
+    # Caminho do preço registrado depois de cada entrada (para o `whatif` das saídas).
+    path_minutes: int = Field(default=10, ge=1, le=60)
 
 
 class ExecutionConfig(_Frozen):

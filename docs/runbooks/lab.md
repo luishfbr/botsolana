@@ -30,6 +30,22 @@ Para análises mais finas, abra o SQLite. A tabela `positions` tem as métricas 
 sqlite3 data/lab.sqlite "select strategy, symbol, exit_reason, cost_sol, proceeds_sol, entry_metrics from positions order by id desc limit 20"
 ```
 
+## E se a saída fosse outra? (`whatif`)
+
+```bash
+uv run python -m botsolana.lab whatif soon_maduro   # ou sem nome, para todas
+```
+
+Por 10 min depois de cada entrada (`tracking.path_minutes`), o laboratório grava o caminho do preço. Isso continua mesmo depois de a posição fechar. O `whatif` refaz, sobre esses caminhos, uma grade de saídas:
+
+- stop de 10% a 35%;
+- alvo de 1,2x a 3x;
+- tempo máximo de 2, 5 e 10 min.
+
+O resultado mostra as melhores combinações. A primeira linha é a **calibração**, que compara a estimativa com o resultado real na saída que cada trade de fato teve. Se as duas forem parecidas, a tabela é confiável.
+
+A melhor linha da tabela parece melhor do que é, porque foi escolhida olhando os mesmos trades. Use-a para criar uma variação nova no `lab.yaml` e validar com trades novos.
+
 ## Mudar estratégias com o bot rodando
 
 Edite `config/lab.yaml` e salve. Em até 5 s, o terminal mostra uma destas mensagens:
