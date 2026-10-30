@@ -35,13 +35,18 @@ def live_summary(engine: LabEngine, feed: LogsFeed, now: datetime) -> str:
         f"── {now.astimezone(BRASILIA):%d/%m %H:%M:%S} · feed {status} · atraso {lag}"
         f" · {len(engine.ledger.tokens)} tokens em memória · SOL {rate}"
         f" · {stats.events} eventos · {stats.entries} entradas",
+        _market_line(engine, now),
         f"   {'estratégia':<24}{'patrimônio':>12}{'resultado':>11}{'fechados':>10}"
         f"{'acerto':>8}{'abertas':>9}",
     ]
     for name, wallet in sorted(engine.wallets.items()):
-        marked = wallet.cash + sum((engine.mark_value(p) for p in wallet.open.values()), ZERO)
+        marked = engine.marked_equity(wallet)
         hit = f"{wallet.wins / wallet.closed * 100:.0f}%" if wallet.closed else "—"
         flags = " (stop)" if wallet.stopped else ""
+        if wallet.day is not None:
+            flags += f" dia {wallet.day_pnl_pct(marked):+.1f}%"
+        if wallet.day_stop:
+            flags += f" ({wallet.day_stop.replace('_', ' ')})"
         if name not in engine.config.strategies or not engine.config.strategies[name].enabled:
             flags += " (pausada)"
         lines.append(
@@ -49,6 +54,26 @@ def live_summary(engine: LabEngine, feed: LogsFeed, now: datetime) -> str:
             f"{wallet.closed:>10}{hit:>8}{len(wallet.open):>9}{flags}"
         )
     return "\n".join(lines)
+
+
+def _market_line(engine: LabEngine, now: datetime) -> str:
+    m = engine.market_snapshot(now)
+
+    def get(key: str, fmt: str) -> str:
+        return format(Decimal(m[key]), fmt) if key in m else "?"
+
+    ref = (
+        f" · ref últimos {m['mercado_ref_n']}: {get('mercado_ref_media_pct', '+.1f')}%"
+        f" (acerto {get('mercado_ref_acerto_pct', '.0f')}%)"
+        if "mercado_ref_n" in m
+        else ""
+    )
+    return (
+        f"   mercado: {get('mercado_criacoes_min', '.1f')} criações/min"
+        f" · {get('mercado_migracoes_min', '.2f')} migrações/min"
+        f" · {get('mercado_volume_sol_min', '.0f')} SOL/min na curva"
+        f" · {get('mercado_pct_chegam_mcap', '.1f')}% chegam a $9k{ref}"
+    )
 
 
 def sqlite_report(path: Path, initial_sol: Decimal, last: int = 15) -> str:

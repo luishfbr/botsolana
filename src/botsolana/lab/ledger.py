@@ -36,6 +36,9 @@ from botsolana.lab.config import TrackingConfig
 
 HUNDRED = Decimal(100)
 TOP_HOLDERS = 10
+# Termômetro: tokens criados entre 30 e 5 min atrás entram no "% que chegam a $9k".
+REACHED_MIN_AGE = timedelta(minutes=5)
+REACHED_MAX_AGE = timedelta(minutes=30)
 
 
 class Phase(StrEnum):
@@ -59,6 +62,7 @@ class TokenState:
     first_seen_at: datetime
     created_at: datetime | None = None
     symbol: str = ""
+    uri: str = ""
     creator: str | None = None
     total_supply: int = curve.DEFAULT_TOTAL_SUPPLY
     initial_real_tokens: int = curve.DEFAULT_INITIAL_REAL_TOKENS
@@ -170,6 +174,14 @@ class TokenState:
         return self.phase is not Phase.MIGRATING and self.reserves is not None
 
 
+@dataclass(frozen=True, slots=True)
+class MarketStats:
+    creations_per_min: Decimal
+    migrations_per_min: Decimal
+    volume_sol_per_min: Decimal
+    reached_pct: Decimal | None  # % dos tokens de 5 a 30 min que chegaram ao mcap mínimo
+
+
 class Ledger:
     def __init__(self, config: TrackingConfig) -> None:
         self._config = config
@@ -180,6 +192,11 @@ class Ledger:
         # (ex.: posição restaurada depois de reiniciar). Os outros tokens antigos são
         # ignorados, para não encher a memória com o mercado inteiro.
         self.watched: set[str] = set()
+        # Termômetro de mercado (todo o pump.fun, não só os tokens acompanhados).
+        self._creations: deque[datetime] = deque()
+        self._migrations: deque[datetime] = deque()
+        self._volume: deque[tuple[datetime, int]] = deque()
+        self._new_tokens: dict[str, tuple[datetime, Decimal]] = {}  # mint -> criação, pico
 
     def reconfigure(self, config: TrackingConfig) -> None:
         self._config = config
@@ -187,8 +204,13 @@ class Ledger:
     def apply(self, event: Event, now: datetime) -> TokenState | None:
         """Aplica um evento; devolve o token afetado (ou `None` se ignorado)."""
         if isinstance(event, CurveCreate):
+            if event.sol_quote:
+                self._creations.append(now)
+                self._new_tokens[event.mint] = (now, Decimal(0))
             return self._create(event, now)
         if isinstance(event, CurveTrade):
+            if event.sol_quote:
+                self._volume.append((now, event.sol_amount))
             return self._trade(event, now)
         if isinstance(event, CurveComplete):
             token = self.tokens.get(event.mint)
@@ -196,6 +218,7 @@ class Ledger:
                 token.phase = Phase.MIGRATING
             return token
         if isinstance(event, Migration):
+            self._migrations.append(now)
             token = self.tokens.get(event.mint)
             if token is not None:
                 token.pool = event.pool
@@ -216,6 +239,7 @@ class Ledger:
             self.tokens[event.mint] = token
         token.created_at = datetime.fromtimestamp(event.timestamp, UTC)
         token.symbol = event.symbol[:20]
+        token.uri = event.uri[:1024]
         token.creator = event.creator
         token.total_supply = event.token_total_supply or curve.DEFAULT_TOTAL_SUPPLY
         token.initial_real_tokens = event.real_token_reserves or curve.DEFAULT_INITIAL_REAL_TOKENS
@@ -294,11 +318,39 @@ class Ledger:
             return
         if token.peak_price is None or price > token.peak_price:
             token.peak_price = price
+        new = self._new_tokens.get(token.mint)
+        if new is not None and token.market_cap_sol is not None and token.market_cap_sol > new[1]:
+            self._new_tokens[token.mint] = (new[0], token.market_cap_sol)
         token.history.append(PricePoint(now, price, is_buy, lamports))
         horizon = now - timedelta(minutes=self._config.history_minutes)
         # Mantém um ponto antes do horizonte como base da variação.
         while len(token.history) > 1 and token.history[1].at < horizon:
             token.history.popleft()
+
+    def market(self, now: datetime, sol_usd: Decimal | None, reached_usd: Decimal) -> MarketStats:
+        """Termômetro do pump.fun inteiro na janela `market_window_minutes`."""
+        minutes = self._config.market_window_minutes
+        start = now - timedelta(minutes=minutes)
+        for times in (self._creations, self._migrations):
+            while times and times[0] < start:
+                times.popleft()
+        while self._volume and self._volume[0][0] < start:
+            self._volume.popleft()
+        for mint in [m for m, (at, _) in self._new_tokens.items() if now - at > REACHED_MAX_AGE]:
+            del self._new_tokens[mint]
+        reached: Decimal | None = None
+        if sol_usd:
+            cohort = [peak for at, peak in self._new_tokens.values() if now - at >= REACHED_MIN_AGE]
+            if cohort:
+                hits = sum(1 for peak in cohort if peak * sol_usd >= reached_usd)
+                reached = Decimal(hits) * HUNDRED / len(cohort)
+        per_minute = Decimal(minutes)
+        return MarketStats(
+            creations_per_min=Decimal(len(self._creations)) / per_minute,
+            migrations_per_min=Decimal(len(self._migrations)) / per_minute,
+            volume_sol_per_min=lamports_to_sol(sum(v for _, v in self._volume)) / per_minute,
+            reached_pct=reached,
+        )
 
     def expire(self, now: datetime, keep: set[str]) -> int:
         """Remove tokens velhos ou parados que não têm posição. Devolve quantos saíram."""

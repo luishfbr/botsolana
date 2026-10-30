@@ -17,6 +17,7 @@ saída por tempo ou por falta de trades, limpeza da memória e assinatura dos po
 
 from __future__ import annotations
 
+from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
@@ -43,11 +44,14 @@ from botsolana.paper.costs import buy_costs, sell_costs, total_sol
 log = get_logger(__name__)
 
 ONE = Decimal(1)
+ZERO = Decimal(0)
 HUNDRED = Decimal(100)
 TOKEN_UNIT = Decimal(10**curve.TOKEN_DECIMALS)
 # Venda pendente num token que migrou e cujo pool não mostrou trade: depois disso,
 # executa com as últimas reservas da curva (marcado no motivo).
 MIGRATION_FALLBACK = timedelta(minutes=2)
+# Termômetro: resultado dos últimos N trades fechados da estratégia de referência.
+RECENT_TRADES = 20
 
 Notify = Callable[[str], None]
 
@@ -97,6 +101,10 @@ class LabEngine:
         self._unsubscribe: set[str] = set()
         self._paths: dict[int, PricePath] = {}  # por id da posição
         self._migrated: dict[str, datetime] = {}  # mint -> migração (aba migrated)
+        self._recent: dict[str, deque[Decimal]] = {}  # estratégia -> P&L % dos últimos
+        # Metadata (links sociais): pedidos para o `metadata_loop` e respostas já vindas.
+        self._metadata_wanted: dict[str, str] = {}  # mint -> uri
+        self._social: dict[str, dict[str, str]] = {}  # mint -> campos
         self._ensure_wallets()
         for position in self._positions():
             self.ledger.watched.add(position.mint)
@@ -191,7 +199,7 @@ class LabEngine:
     def _place_buy(
         self, name: str, strategy: StrategyConfig, token: TokenState, now: datetime, phase: Phase
     ) -> None:
-        metrics = entry_snapshot(token, now, self.sol_usd)
+        metrics = entry_snapshot(token, now, self.sol_usd) | self.market_snapshot(now)
         self._orders[(name, token.mint)] = Order(
             strategy=name,
             mint=token.mint,
@@ -204,6 +212,8 @@ class LabEngine:
             phase=phase,
         )
         self.ledger.watched.add(token.mint)
+        if self.config.metadata is not None and token.mint not in self._social:
+            self._metadata_wanted[token.mint] = token.uri
         log.info("lab_entry_signal", strategy=name, mint=token.mint, **metrics)
 
     # ---------------------------------------------------------------- saídas
@@ -294,7 +304,8 @@ class LabEngine:
             reason=order.reason,
         )
         wallet.opened(position)
-        position.id = self._store.open_position(position, fill, order.metrics)
+        metrics = order.metrics | self._social.get(token.mint, {})
+        position.id = self._store.open_position(position, fill, metrics)
         path = PricePath(
             position_id=position.id,
             mint=token.mint,
@@ -379,11 +390,14 @@ class LabEngine:
             wallet.closed_position(position)
             self.stats.exits += 1
             pnl_pct = position.pnl_sol / position.cost_sol * HUNDRED
+            recent = self._recent.setdefault(order.strategy, deque(maxlen=RECENT_TRADES))
+            recent.append(pnl_pct)
             self._notify(
                 f"{_hhmm(now)} [{order.strategy}] VENDA  {label} ({reason})"
                 f"  P&L {position.pnl_sol:+.4f} SOL ({pnl_pct:+.1f}%)"
             )
             self._release(order.mint)
+            self._check_day_limits(order.strategy, wallet, now)
             if wallet.check_stop(self.config.wallet):
                 log.warning(
                     "lab_wallet_stopped", strategy=order.strategy, equity=str(wallet.equity)
@@ -393,6 +407,73 @@ class LabEngine:
             self._notify(
                 f"{_hhmm(now)} [{order.strategy}] PARCIAL {label} ({reason}) {multiple:.2f}x"
             )
+
+    # ---------------------------------------------------------------- metadata
+
+    def take_metadata_requests(self) -> dict[str, str]:
+        wanted, self._metadata_wanted = self._metadata_wanted, {}
+        return wanted
+
+    def on_metadata(self, mint: str, fields: dict[str, str]) -> None:
+        """Resposta da busca: vale para as posições já abertas e as próximas."""
+        if len(self._social) > 10_000:
+            self._social.clear()
+        self._social[mint] = fields
+        self._store.merge_metrics(mint, fields)
+        log.info("lab_metadata", mint=mint, **fields)
+
+    # ---------------------------------------------------------------- termômetro
+
+    def market_snapshot(self, now: datetime) -> dict[str, str]:
+        """Termômetro do mercado no momento, gravado em cada entrada (ADR 0027)."""
+        tracking = self.config.tracking
+        stats = self.ledger.market(now, self.sol_usd, tracking.market_reached_usd)
+        values: dict[str, Decimal | int | None] = {
+            "mercado_criacoes_min": stats.creations_per_min,
+            "mercado_migracoes_min": stats.migrations_per_min,
+            "mercado_volume_sol_min": stats.volume_sol_per_min,
+            "mercado_pct_chegam_mcap": stats.reached_pct,
+        }
+        recent = self._recent.get(tracking.market_reference_strategy or "")
+        if recent:
+            values["mercado_ref_n"] = len(recent)
+            values["mercado_ref_media_pct"] = sum(recent, ZERO) / len(recent)
+            values["mercado_ref_acerto_pct"] = (
+                Decimal(sum(1 for p in recent if p > 0)) * HUNDRED / len(recent)
+            )
+        return {
+            k: (f"{v:.4f}" if isinstance(v, Decimal) else str(v))
+            for k, v in values.items()
+            if v is not None
+        }
+
+    # ---------------------------------------------------------------- limites do dia
+
+    def marked_equity(self, wallet: Wallet) -> Decimal:
+        return wallet.cash + sum((self.mark_value(p) for p in wallet.open.values()), ZERO)
+
+    def _check_day_limits(self, name: str, wallet: Wallet, now: datetime) -> None:
+        strategy = self.config.strategies.get(name)
+        if strategy is None:
+            return
+        stop, target = strategy.daily_stop_loss_pct, strategy.daily_take_profit_pct
+        if stop is None and target is None:
+            return
+        marked = self.marked_equity(wallet)
+        reason = wallet.check_day_limits(marked, stop, target)
+        if reason is None:
+            return
+        result = wallet.day_pnl_pct(marked)
+        log.warning("lab_day_limit", strategy=name, reason=reason, day_pct=f"{result:.2f}")
+        label = "STOP DO DIA" if reason == "stop_do_dia" else "ALVO DO DIA"
+        self._notify(f"{_hhmm(now)} [{name}] {label} ({result:+.1f}%): sem entradas até 00:00")
+
+    def _roll_days(self, now: datetime) -> None:
+        today = now.astimezone(BRASILIA).date()
+        for name, wallet in self.wallets.items():
+            if wallet.roll_day(today, self.marked_equity(wallet)):
+                log.info("lab_day_started", strategy=name, equity=str(wallet.day_start_equity))
+            self._check_day_limits(name, wallet, now)
 
     def _release(self, mint: str) -> None:
         """Sem posições nem ordens no token: deixa de acompanhar o pool."""
@@ -414,6 +495,7 @@ class LabEngine:
     def tick(self) -> tuple[set[str], set[str]]:
         """Trabalho periódico. Devolve os pools a assinar e a deixar de assinar."""
         now = self._now()
+        self._roll_days(now)
         for mint in {k[1] for k in self._orders}:
             token = self.ledger.tokens.get(mint)
             if token is None:

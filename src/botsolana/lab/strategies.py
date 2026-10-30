@@ -90,6 +90,11 @@ def entry_blockers(
         _below("mcap_usd", mcap_usd, filters.min_market_cap_usd),
         _below("mcap_sol", mcap_sol, filters.min_market_cap_sol),
         _below("pool_sol", token.pool_sol, filters.min_pool_sol),
+        _below(
+            "min_desde_migracao",
+            token.minutes_since_migration(now),
+            filters.min_minutes_since_migration,
+        ),
         _above(
             "min_desde_migracao",
             token.minutes_since_migration(now),

@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
 from pathlib import Path
 from typing import Literal, Self
 
@@ -65,6 +66,12 @@ class TrackingConfig(_Frozen):
     # Aba migrated: por quanto tempo depois da migração o pool é acompanhado (o screener
     # da Fase 1 reavaliava por 2 h).
     migrated_watch_minutes: int = Field(default=120, ge=1, le=1440)
+    # Termômetro de mercado: janela das taxas por minuto e estratégia de referência
+    # cujos últimos trades entram no termômetro (ADR 0027).
+    market_window_minutes: int = Field(default=10, ge=1, le=120)
+    market_reference_strategy: str | None = "padre_soon_fast_exit"
+    # % dos tokens criados há 5 a 30 min que chegaram a este market cap (o mínimo do padre).
+    market_reached_usd: StrictDecimal = Decimal(9000)
 
 
 class ExecutionConfig(_Frozen):
@@ -106,6 +113,7 @@ class EntryFilters(_Frozen):
     max_dev_pct: StrictDecimal | None = None
     # Aba migrated: SOL no pool e minutos desde a migração.
     min_pool_sol: StrictDecimal | None = None
+    min_minutes_since_migration: StrictDecimal | None = None
     max_minutes_since_migration: StrictDecimal | None = None
     # Janela dos filtros de momento abaixo.
     window_seconds: int = Field(default=120, ge=5, le=3600)
@@ -150,8 +158,33 @@ class StrategyConfig(_Frozen):
     launchpads: tuple[Launchpad, ...] = ("pumpfun",)
     # Latência própria da estratégia (A7 do estudo); ausente = `execution.delay_ms`.
     delay_ms: int | None = Field(default=None, ge=0, le=30_000)
+    # Limites do dia (meia-noite de Brasília), em % do patrimônio no início do dia.
+    # Atingido um deles, a estratégia não abre posição até o dia seguinte (ADR 0027).
+    daily_stop_loss_pct: StrictDecimal | None = Field(default=None, gt=0, lt=100)
+    daily_take_profit_pct: StrictDecimal | None = Field(default=None, gt=0)
     entry: EntryFilters
     exit: ExitRules
+
+
+class MetadataConfig(_Frozen):
+    """Busca do metadata do token (links sociais), só para registro (ADR 0027).
+
+    A URI do token vem da blockchain e não é confiável: só o CID do IPFS é extraído
+    dela, e a busca vai sempre para os gateways fixos daqui.
+    """
+
+    gateways: tuple[str, ...] = Field(min_length=1)
+    timeout_seconds: int = Field(default=5, ge=1, le=30)
+    per_minute: int = Field(default=60, ge=1, le=600)
+    max_bytes: int = Field(default=65_536, ge=1024, le=1_048_576)
+
+    @model_validator(mode="after")
+    def _https(self) -> Self:
+        for gateway in self.gateways:
+            _require_https(gateway)
+            if not gateway.endswith("/ipfs/"):
+                raise ValueError("gateway deve terminar em /ipfs/")
+        return self
 
 
 class ReportConfig(_Frozen):
@@ -166,6 +199,7 @@ class LabConfig(_Frozen):
     execution: ExecutionConfig
     wallet: WalletConfig
     report: ReportConfig
+    metadata: MetadataConfig | None = None  # ausente = não busca
     strategies: dict[str, StrategyConfig]
 
     @model_validator(mode="after")

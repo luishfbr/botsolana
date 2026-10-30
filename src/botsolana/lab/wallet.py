@@ -6,18 +6,22 @@ Uma carteira por estratégia, em SOL e com `Decimal`:
   líquido menos os custos;
 - o patrimônio para o stop é o `cash` mais o custo das posições abertas, como no
   serviço `paper` (ADR 0024);
-- uma entrada por token e por estratégia (sem reentrada).
+- uma entrada por token e por estratégia (sem reentrada);
+- limites do dia (ADR 0027): o patrimônio marcado a mercado é comparado com o do
+  início do dia (meia-noite de Brasília). O dia não é gravado no SQLite: depois de
+  reiniciar, conta a partir do reinício.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from botsolana.lab.config import ExitRules, WalletConfig
 
 ZERO = Decimal(0)
+HUNDRED = Decimal(100)
 
 
 @dataclass(slots=True)
@@ -52,6 +56,9 @@ class Wallet:
     wins: int = 0
     realized_pnl: Decimal = ZERO
     stopped: bool = False
+    day: date | None = None
+    day_start_equity: Decimal = ZERO
+    day_stop: str | None = None  # "stop_do_dia" ou "alvo_do_dia" até o dia virar
 
     @classmethod
     def fresh(cls, strategy: str, config: WalletConfig) -> Wallet:
@@ -69,6 +76,8 @@ class Wallet:
         reasons: list[str] = []
         if self.stopped:
             reasons.append("carteira parada (stop)")
+        if self.day_stop:
+            reasons.append(f"limite do dia ({self.day_stop})")
         if mint in self.traded:
             reasons.append("token já operado")
         if len(self.open) >= config.max_open_positions:
@@ -83,6 +92,33 @@ class Wallet:
             self.stopped = True
             return True
         return False
+
+    def roll_day(self, today: date, marked_equity: Decimal) -> bool:
+        """Começa um dia novo se a data mudou. Devolve se mudou."""
+        if self.day == today:
+            return False
+        self.day = today
+        self.day_start_equity = marked_equity
+        self.day_stop = None
+        return True
+
+    def day_pnl_pct(self, marked_equity: Decimal) -> Decimal:
+        if not self.day_start_equity:
+            return ZERO
+        return (marked_equity / self.day_start_equity - 1) * HUNDRED
+
+    def check_day_limits(
+        self, marked_equity: Decimal, stop_pct: Decimal | None, target_pct: Decimal | None
+    ) -> str | None:
+        """Liga o limite do dia se ele foi atingido. Devolve o motivo se acabou de ligar."""
+        if self.day_stop is not None or self.day is None:
+            return None
+        result = self.day_pnl_pct(marked_equity)
+        if stop_pct is not None and result <= -stop_pct:
+            self.day_stop = "stop_do_dia"
+        elif target_pct is not None and result >= target_pct:
+            self.day_stop = "alvo_do_dia"
+        return self.day_stop
 
     def opened(self, position: Position) -> None:
         self.cash -= position.cost_sol

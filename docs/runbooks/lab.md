@@ -82,12 +82,22 @@ Edite `config/lab.yaml` e salve. Em até 5 s, o terminal mostra uma destas mensa
 | `min_window_volume_pct_of_mcap` | volume da janela em % do market cap |
 | `min_market_cap_sol` | market cap, em SOL |
 | `min_pool_sol` | SOL no pool do PumpSwap (só aba migrated) |
-| `max_minutes_since_migration` | minutos desde a migração (só aba migrated) |
+| `min_minutes_since_migration` / `max_minutes_since_migration` | minutos desde a migração (só aba migrated) |
 
 ### Aba e latência (ADR 0026)
 
 - `tab: soon` (padrão) compra na curva. `tab: migrated` compra no pool do PumpSwap, só em tokens vistos desde a criação, até `tracking.migrated_watch_minutes` depois da migração.
 - `delay_ms` na estratégia substitui o `execution.delay_ms` só para ela.
+
+### Limites do dia, termômetro e metadata (ADR 0027)
+
+- `daily_stop_loss_pct` / `daily_take_profit_pct` na estratégia: em % do patrimônio do início do dia (meia-noite de Brasília). Atingido um deles, a estratégia aparece com `(stop do dia)` ou `(alvo do dia)` e só volta a entrar no dia seguinte. Reiniciar o bot começa a contar de novo.
+- A linha `mercado:` do resumo é o termômetro: criações e migrações por minuto, SOL por minuto na curva, % dos tokens novos que chegam a $9k e os últimos trades da referência. Os mesmos números vão para cada entrada (`mercado_*` no `entry_metrics`).
+- A seção `metadata:` liga a busca dos links sociais (`tem_twitter`, `tem_telegram`, `tem_site`, `twitter_reutilizado`, `metadata_host`). Para desligar, apague a seção.
+
+### Próxima rodada
+
+`config/lab.rodada6.yaml` é a configuração preparada para a rodada 6. Para trocar de rodada: pare o bot, arquive o banco (ver "Começar do zero") e rode `git mv config/lab.rodada6.yaml config/lab.yaml`, ou copie o conteúdo para dentro dele.
 
 ### Saídas, na ordem em que são checadas
 

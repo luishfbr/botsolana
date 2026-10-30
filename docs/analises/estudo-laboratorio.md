@@ -197,6 +197,40 @@ Arquivo final. Ficaram 13 posições abertas quando o bot parou, e elas não ent
   2. **A5/H1:** com ≥ 30 tokens, a média por token passa de +5%, com o IC acima de zero?
 - **Resultado:** *em andamento.*
 
+#### Nota parcial (30/10, 15:50) — pontos do autor e dados por hora
+
+O autor observou que "antes das 11h foi lindo, agora é só loss". Disse também que a `migrated_h1` parecia boa em mercado ruim. Propôs limites diários (stop de 10%, alvo de 5%) e lembrou que memecoin depende de narrativa.
+
+- **Referência por hora, em todas as rodadas:**
+
+  | Hora | Rodada | Resultado |
+  | --- | --- | --- |
+  | 10h | r2 | −2,4% |
+  | 10h | r3 | −13,8% |
+  | 11h | r3 | −9,9% |
+  | 11h | r4 | **+3,4%** (+0,20 SOL, o lucro da manhã) |
+  | 12h | r4 | −15,0% |
+  | 13h | r4 | −14,1% |
+  | 14h | r5 | −7,1% |
+  | 15h | r5 | −23,8% |
+
+  Só uma hora foi positiva. Não dá para separar "manhã boa" de acaso, e o horário só se conhece depois. Por isso o termômetro de mercado passou a ser gravado em cada entrada.
+- **`migrated_h1`:** 2 trades às 15:50 (KITTY +7,7%, HYPE perdeu), −2,0% no total. Muito cedo para dizer que funciona em mercado ruim.
+  - A KITTY entrou 3 s depois da migração, com a janela de 5 min quase vazia. Na rodada 6, a H1 passa a esperar 1 min.
+- **Simulação dos limites diários (cada rodada contada como um dia, pelo resultado realizado):**
+
+  | Estratégia | Sem limite | 10/5 | 10/10 ou 10/20 |
+  | --- | --- | --- | --- |
+  | referência r3 | −22,1% | −12,5% | −12,5% |
+  | referência r4 | −50,4% | **+5,4%** | −10,4% |
+  | referência r5 (até 15:50) | −45,5% | −13,3% | −13,3% |
+  | `maduro` r2 | +8,2% | +6,4% | +8,2% |
+
+  - O stop do dia corta o estrago dos dias ruins.
+  - O alvo de 5% só ajudou quando o dia começou bem (r4).
+  - A média por trade não muda. Os limites não criam vantagem, só mudam a forma da perda.
+- **Decisão do autor:** testar 10/5 lado a lado com a versão sem limite e gravar o termômetro e os links sociais (ADR 0027). Tudo entra na rodada 6, em `config/lab.rodada6.yaml`, sem mexer na rodada 5.
+
 #### Análise parcial 1 (30/10, 12:41 — 1 h de dados, 94 trades fechados)
 
 | Estratégia | Tokens | Acerto | Média por token | IC 95% | P&L SOL |
@@ -270,8 +304,10 @@ Só a referência passou de 50 tokens. Os `maduro` têm 15 tokens, e isso ainda 
 
 | # | Hipótese | Indício | Como testar |
 | --- | --- | --- | --- |
-| A3 | O resultado depende do horário e do momento do mercado | rodadas 2 e 3 opostas em sequência; na rodada 4, nenhuma hora foi positiva com amostra razoável | só vale testar se alguma estratégia for positiva em algum período |
+| A3 | O resultado depende do horário e do momento do mercado | rodadas 2 e 3 opostas em sequência; só 1 hora positiva em 8 (r4 11h, +3,4%) | rodada 6: dividir o resultado pelas faixas do termômetro (`mercado_*`) e validar com dados novos |
 | A5 | H1 (migrados: alta ≥ 25% + volume) | não executada | rodada 5: `migrated_h1` (ADR 0026) |
+| A8 | Limites do dia (stop 10%, alvo 5%) melhoram o resultado acumulado | simulação: cortam os dias ruins (−50% → −10%), mas a média por trade não muda | rodada 6: `padre_soon_limite_dia` e `migrated_h1_limite_dia` contra as versões sem limite, por vários dias |
+| A9 | Links sociais (twitter, site, twitter não reutilizado) separam ganhadores | ideia do autor (narrativa); ~25% dos tokens usam metadata de ferramentas de lançamento | rodada 6: dividir o resultado por `tem_twitter`, `twitter_reutilizado` e `metadata_host` |
 | A7 | A latência de 1 s mais o despejo em bloco criam a assimetria da saída (C4) | 3 alvos que viraram −20% a −70% em menos de 1 s; stop médio de −28,6% | `whatif`: latência só na venda não muda (−10,5% → −9,2% em 0 ms). Rodada 5: `padre_soon_300ms` e `padre_soon_0ms`, pareado com a referência |
 
 ## 7. Arquivos e comandos

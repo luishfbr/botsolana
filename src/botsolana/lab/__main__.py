@@ -23,6 +23,7 @@ from botsolana.lab.chain.pumpfun import PUMP_PROGRAM
 from botsolana.lab.chain.ws import LogsFeed
 from botsolana.lab.config import LabConfig, load_lab_config
 from botsolana.lab.engine import LabEngine
+from botsolana.lab.metadata import metadata_loop
 from botsolana.lab.prices import fetch_sol_usd
 from botsolana.lab.reload import ConfigWatcher
 from botsolana.lab.report import live_summary, sqlite_report
@@ -98,6 +99,13 @@ async def run(config: LabConfig, config_path: Path, data: Path) -> None:
             group.create_task(_sol_usd_loop(engine))
             group.create_task(_reload_loop(engine, ConfigWatcher(config_path)))
             group.create_task(_summary_loop(engine, feed, clock))
+            group.create_task(
+                metadata_loop(
+                    lambda: engine.config.metadata,
+                    engine.take_metadata_requests,
+                    engine.on_metadata,
+                )
+            )
     finally:
         store.close()
 

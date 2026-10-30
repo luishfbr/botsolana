@@ -139,6 +139,19 @@ class LabStore:
                 ),
             )
 
+    def merge_metrics(self, mint: str, extra: dict[str, str]) -> None:
+        """Acrescenta campos ao `entry_metrics` das posições deste token."""
+        with self._db:
+            rows = self._db.execute(
+                "SELECT id, entry_metrics FROM positions WHERE mint = ?", (mint,)
+            ).fetchall()
+            for position_id, raw in rows:
+                metrics = json.loads(raw) | extra
+                self._db.execute(
+                    "UPDATE positions SET entry_metrics = ? WHERE id = ?",
+                    (json.dumps(metrics, ensure_ascii=False), position_id),
+                )
+
     def set_pool(self, position: Position) -> None:
         with self._db:
             self._db.execute(

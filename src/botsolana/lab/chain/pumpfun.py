@@ -123,6 +123,7 @@ class CurveCreate:
     real_token_reserves: int
     token_total_supply: int
     sol_quote: bool
+    uri: str = ""  # metadata (JSON, em geral no IPFS); dado não confiável
 
 
 @dataclass(frozen=True, slots=True)
@@ -201,7 +202,7 @@ def _trade(r: _Reader) -> CurveTrade:
 
 def _create(r: _Reader) -> CurveCreate:
     name, symbol = r.string(), r.string()
-    r.string(1024)  # uri
+    uri = r.string(1024)
     mint = r.pubkey()
     r.pubkey()  # bonding_curve
     r.pubkey()  # user
@@ -224,6 +225,7 @@ def _create(r: _Reader) -> CurveCreate:
         real_token_reserves=rtok,
         token_total_supply=supply,
         sol_quote=sol_quote,
+        uri=uri,
     )
 
 
