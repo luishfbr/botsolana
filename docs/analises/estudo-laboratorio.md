@@ -249,6 +249,33 @@ Arquivo final. Ficaram 13 posições abertas quando o bot parou, e elas não ent
   5. **A9:** os links sociais (`tem_twitter`, `twitter_reutilizado`) separam os ganhadores?
 - **Resultado:** *em andamento.*
 
+#### Nota parcial (31/10, 12:40, cerca de 2 h de dados)
+
+| Estratégia | Trades | Acerto | Média | Banca |
+| --- | --- | --- | --- | --- |
+| padre_soon_fast_exit (controle) | 119 | 45% | −6,1% (IC [−13,3; +1,0]) | −37,1% |
+| padre_soon_principal | 42 | 40% | −5,6% | −11,9%, stop do dia às 11:23 |
+| migrated_h1 (controle) | 16 | 50% | −21,2% | −17,3% |
+| migrated_h1_principal | 12 | 58% | −17,6% | −10,7%, stop do dia às 12:20 |
+
+- **O autor não gostou de as duas "principal" pararem no stop do dia.** Pelos números, o stop fez o seu papel: a referência perdeu 37% da banca sem ele e 12% com ele.
+- **O melhor dia da referência até aqui** (45% de acerto) continua negativo por causa do C4:
+  - alvos de +28% e stops de −36,6% em média, com o stop configurado em −15%;
+  - na H1, stops de −55% com o stop configurado em −40%.
+- **`report regime`, só como indício:**
+  - nenhuma faixa do termômetro separa de forma consistente;
+  - "resultado recente bom" voltou a vir antes de trades piores: −15,9% na faixa alta. É a 3ª rodada com esse sinal (r2, r3 e r6);
+  - ter twitter não ajudou: −8,9% em 61 tokens;
+  - twitter reutilizado foi melhor: +5,2% em 13 tokens;
+  - 44% dos tokens têm metadata fora do IPFS, sem links.
+- **Decisão do autor (31/10):**
+  - deixar a rodada 6 rodando até 01/11 à tarde, sem mudanças, com o stop do dia em 10%;
+  - para cruzar com a narrativa, implementar e **só gravar**, para a rodada 7:
+    - A: o tipo do link do twitter (tweet, comunidade ou perfil);
+    - B: a onda de narrativa, ou seja, quantos tokens com nome igual ou parecido foram criados nos 30 min antes da entrada;
+    - C: se o dev pagou perfil ou boost no DexScreener.
+  - a API do X (paga) fica de fora por enquanto.
+
 #### Nota parcial (30/10, 15:50) — pontos do autor e dados por hora
 
 O autor observou que "antes das 11h foi lindo, agora é só loss". Disse também que a `migrated_h1` parecia boa em mercado ruim. Propôs limites diários (stop de 10%, alvo de 5%) e lembrou que memecoin depende de narrativa.

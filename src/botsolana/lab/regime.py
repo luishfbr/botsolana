@@ -23,7 +23,7 @@ ZERO = Decimal(0)
 BOOTSTRAP_ROUNDS = 2000
 BOOTSTRAP_SEED = 0
 MIN_GROUP = 3  # grupo menor que isso não é mostrado
-# Campos gravados em cada entrada (ADR 0027).
+# Campos gravados em cada entrada (ADR 0027 e ADR 0029).
 NUMERIC_FIELDS = (
     "mercado_criacoes_min",
     "mercado_migracoes_min",
@@ -31,8 +31,20 @@ NUMERIC_FIELDS = (
     "mercado_pct_chegam_mcap",
     "mercado_ref_media_pct",
     "mercado_ref_acerto_pct",
+    # Narrativa e DexScreener (ADR 0029).
+    "narrativa_mesmo_nome",
+    "narrativa_parecidos",
+    "dex_boosts",
 )
-CATEGORY_FIELDS = ("tem_twitter", "twitter_reutilizado", "tem_site", "tem_telegram")
+CATEGORY_FIELDS = (
+    "tem_twitter",
+    "twitter_reutilizado",
+    "twitter_tipo",
+    "tem_site",
+    "tem_telegram",
+    "narrativa_primeiro",
+    "dex_perfil_pago",
+)
 
 
 @dataclass(frozen=True, slots=True)

@@ -23,6 +23,7 @@ from botsolana.core.logging import configure_logging, get_logger
 from botsolana.lab.chain.pumpfun import PUMP_PROGRAM
 from botsolana.lab.chain.ws import LogsFeed
 from botsolana.lab.config import LabConfig, load_lab_config
+from botsolana.lab.dex import dex_loop
 from botsolana.lab.engine import LabEngine
 from botsolana.lab.metadata import metadata_loop
 from botsolana.lab.prices import fetch_sol_usd
@@ -107,6 +108,9 @@ async def run(config: LabConfig, config_path: Path, data: Path) -> None:
                     engine.take_metadata_requests,
                     engine.on_metadata,
                 )
+            )
+            group.create_task(
+                dex_loop(lambda: engine.config.dexscreener, engine.take_dex_requests, engine.on_dex)
             )
     finally:
         store.close()

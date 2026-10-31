@@ -100,6 +100,13 @@ Edite `config/lab.yaml` e salve. Em até 5 s, o terminal mostra uma destas mensa
 - `max_entries_per_name` na estratégia: no máximo N entradas em tokens com o mesmo símbolo (sem diferenciar maiúsculas e espaços) no mesmo dia de Brasília. `name_reentry_after` diz o que a entrada anterior do nome precisa ter dado para liberar a próxima: `win`, `loss` ou `any`. Enquanto a anterior está aberta, a cópia não entra.
 - `stop_below_sol` na estratégia substitui o `wallet.stop_below_sol` só para ela. `"0"` desliga o stop da carteira (usado nos controles).
 
+### Narrativa e DexScreener (ADR 0029)
+
+- Toda entrada grava a onda de narrativa: `narrativa_mesmo_nome`, `narrativa_parecidos` e `narrativa_primeiro`, olhando os tokens criados nos `tracking.narrative_window_minutes` antes.
+- Com a seção `metadata:`, grava também `twitter_tipo` (`tweet`, `comunidade`, `perfil`, `outro` ou `nenhum`).
+- A seção `dexscreener:` liga a consulta de perfil pago e boosts: `dex`, `dex_perfil_pago`, `dex_pedidos` e `dex_boosts`. Para desligar, apague a seção.
+- Tudo isso é só registro: nenhum desses campos é filtro de entrada.
+
 ### Próxima rodada
 
 Prepare a próxima rodada num arquivo à parte (`config/lab.rodadaN.yaml`), nunca no `lab.yaml` com o bot rodando. Para trocar de rodada: pare o bot, arquive o banco (ver "Começar do zero") e rode `git mv config/lab.rodadaN.yaml config/lab.yaml`.

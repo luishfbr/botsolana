@@ -11,8 +11,12 @@ A URI gravada na criação do token vem da blockchain e não é confiável. Por 
 - a resposta é lida até `max_bytes` e validada com Pydantic.
 
 O resultado entra no `entry_metrics` das posições do token (`tem_twitter`,
-`tem_telegram`, `tem_site`, `twitter_reutilizado`, `metadata`). A compra não espera
-pela busca.
+`tem_telegram`, `tem_site`, `twitter_reutilizado`, `twitter_tipo`, `metadata`). A
+compra não espera pela busca.
+
+`twitter_tipo` (ADR 0029) diz para onde aponta o link do twitter: `tweet` (um post
+específico, em geral a origem da narrativa), `comunidade`, `perfil`, `outro` (link que
+não é do twitter) ou `nenhum`.
 """
 
 from __future__ import annotations
@@ -69,6 +73,22 @@ def normalize_twitter(link: str) -> str:
         text = text.removeprefix(prefix)
     text = text.replace("x.com/", "twitter.com/")
     return text.split("?", 1)[0].split("#", 1)[0].rstrip("/")
+
+
+def twitter_kind(normalized: str) -> str:
+    """Tipo do link já passado por `normalize_twitter`."""
+    if not normalized:
+        return "nenhum"
+    if not normalized.startswith("twitter.com/"):
+        return "outro"
+    parts = [p for p in normalized.removeprefix("twitter.com/").split("/") if p]
+    if "status" in parts[:-1]:
+        return "tweet"
+    if parts[:2] == ["i", "communities"]:
+        return "comunidade"
+    if len(parts) == 1 and parts[0] not in ("i", "home", "search", "hashtag"):
+        return "perfil"
+    return "outro"
 
 
 def parse_links(raw: object) -> _Metadata:
@@ -129,6 +149,7 @@ class SocialTracker:
             "tem_telegram": "1" if meta.telegram and meta.telegram.strip() else "0",
             "tem_site": "1" if meta.website and meta.website.strip() else "0",
             "twitter_reutilizado": str(reused),
+            "twitter_tipo": twitter_kind(twitter),
         }
 
 

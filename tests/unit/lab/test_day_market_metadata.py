@@ -218,6 +218,7 @@ def test_social_tracker_counts_reused_twitter() -> None:
         "tem_telegram": "1",
         "tem_site": "0",
         "twitter_reutilizado": "0",
+        "twitter_tipo": "nenhum",
     }
 
 

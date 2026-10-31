@@ -33,6 +33,7 @@ from botsolana.lab.chain.pumpfun import (
     PoolTrade,
 )
 from botsolana.lab.config import TrackingConfig
+from botsolana.lab.narrative import NarrativeTracker
 
 HUNDRED = Decimal(100)
 TOP_HOLDERS = 10
@@ -62,6 +63,7 @@ class TokenState:
     first_seen_at: datetime
     created_at: datetime | None = None
     symbol: str = ""
+    name: str = ""
     uri: str = ""
     creator: str | None = None
     total_supply: int = curve.DEFAULT_TOTAL_SUPPLY
@@ -197,9 +199,11 @@ class Ledger:
         self._migrations: deque[datetime] = deque()
         self._volume: deque[tuple[datetime, int]] = deque()
         self._new_tokens: dict[str, tuple[datetime, Decimal]] = {}  # mint -> criação, pico
+        self.narrative = NarrativeTracker(timedelta(minutes=config.narrative_window_minutes))
 
     def reconfigure(self, config: TrackingConfig) -> None:
         self._config = config
+        self.narrative.window = timedelta(minutes=config.narrative_window_minutes)
 
     def apply(self, event: Event, now: datetime) -> TokenState | None:
         """Aplica um evento; devolve o token afetado (ou `None` se ignorado)."""
@@ -207,6 +211,7 @@ class Ledger:
             if event.sol_quote:
                 self._creations.append(now)
                 self._new_tokens[event.mint] = (now, Decimal(0))
+                self.narrative.add(now, event.mint, event.symbol[:20], event.name[:40])
             return self._create(event, now)
         if isinstance(event, CurveTrade):
             if event.sol_quote:
@@ -239,6 +244,7 @@ class Ledger:
             self.tokens[event.mint] = token
         token.created_at = datetime.fromtimestamp(event.timestamp, UTC)
         token.symbol = event.symbol[:20]
+        token.name = event.name[:40]
         token.uri = event.uri[:1024]
         token.creator = event.creator
         token.total_supply = event.token_total_supply or curve.DEFAULT_TOTAL_SUPPLY

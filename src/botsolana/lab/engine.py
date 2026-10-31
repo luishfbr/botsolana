@@ -105,6 +105,7 @@ class LabEngine:
         # Metadata (links sociais): pedidos para o `metadata_loop` e respostas já vindas.
         self._metadata_wanted: dict[str, str] = {}  # mint -> uri
         self._social: dict[str, dict[str, str]] = {}  # mint -> campos
+        self._dex_wanted: set[str] = set()  # pedidos para o `dex_loop` (ADR 0029)
         self._ensure_wallets()
         for name, wallet in self.wallets.items():
             wallet.check_stop(config.stop_below_for(name))
@@ -222,7 +223,11 @@ class LabEngine:
     def _place_buy(
         self, name: str, strategy: StrategyConfig, token: TokenState, now: datetime, phase: Phase
     ) -> None:
-        metrics = entry_snapshot(token, now, self.sol_usd) | self.market_snapshot(now)
+        metrics = (
+            entry_snapshot(token, now, self.sol_usd)
+            | self.market_snapshot(now)
+            | self.ledger.narrative.snapshot(token.mint, token.symbol, token.name, now)
+        )
         self._orders[(name, token.mint)] = Order(
             strategy=name,
             mint=token.mint,
@@ -237,6 +242,8 @@ class LabEngine:
         self.ledger.watched.add(token.mint)
         if self.config.metadata is not None and token.mint not in self._social:
             self._metadata_wanted[token.mint] = token.uri
+        if self.config.dexscreener is not None and "dex" not in self._social.get(token.mint, {}):
+            self._dex_wanted.add(token.mint)
         log.info("lab_entry_signal", strategy=name, mint=token.mint, **metrics)
 
     # ---------------------------------------------------------------- saídas
@@ -439,11 +446,23 @@ class LabEngine:
 
     def on_metadata(self, mint: str, fields: dict[str, str]) -> None:
         """Resposta da busca: vale para as posições já abertas e as próximas."""
+        self._enrich(mint, fields)
+        log.info("lab_metadata", mint=mint, **fields)
+
+    def take_dex_requests(self) -> set[str]:
+        wanted, self._dex_wanted = self._dex_wanted, set()
+        return wanted
+
+    def on_dex(self, mint: str, fields: dict[str, str]) -> None:
+        self._enrich(mint, fields)
+        log.info("lab_dex", mint=mint, **fields)
+
+    def _enrich(self, mint: str, fields: dict[str, str]) -> None:
+        """Campos que chegam depois do sinal (metadata, DexScreener) vão para o token."""
         if len(self._social) > 10_000:
             self._social.clear()
-        self._social[mint] = fields
+        self._social.setdefault(mint, {}).update(fields)
         self._store.merge_metrics(mint, fields)
-        log.info("lab_metadata", mint=mint, **fields)
 
     # ---------------------------------------------------------------- termômetro
 

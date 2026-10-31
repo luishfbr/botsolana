@@ -72,6 +72,8 @@ class TrackingConfig(_Frozen):
     market_reference_strategy: str | None = "padre_soon_fast_exit"
     # % dos tokens criados há 5 a 30 min que chegaram a este market cap (o mínimo do padre).
     market_reached_usd: StrictDecimal = Decimal(9000)
+    # Onda de narrativa: tokens de nome igual ou parecido criados antes da entrada (ADR 0029).
+    narrative_window_minutes: int = Field(default=30, ge=1, le=240)
 
 
 class ExecutionConfig(_Frozen):
@@ -196,6 +198,19 @@ class MetadataConfig(_Frozen):
         return self
 
 
+class DexConfig(_Frozen):
+    """Consulta dos pedidos pagos no DexScreener, só para registro (ADR 0029)."""
+
+    base_url: str
+    timeout_seconds: int = Field(default=5, ge=1, le=30)
+    per_minute: int = Field(default=60, ge=1, le=300)  # limite publicado: 60/min
+
+    @model_validator(mode="after")
+    def _https(self) -> Self:
+        _require_https(self.base_url)
+        return self
+
+
 class ReportConfig(_Frozen):
     summary_seconds: int = Field(ge=5)
 
@@ -209,6 +224,7 @@ class LabConfig(_Frozen):
     wallet: WalletConfig
     report: ReportConfig
     metadata: MetadataConfig | None = None  # ausente = não busca
+    dexscreener: DexConfig | None = None  # ausente = não consulta
     strategies: dict[str, StrategyConfig]
 
     @model_validator(mode="after")
