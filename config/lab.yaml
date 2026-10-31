@@ -31,6 +31,9 @@ tracking:
   history_minutes: 10              # Histórico de preço guardado por token
   path_minutes: 10                 # Caminho do preço gravado depois de cada entrada (whatif)
   migrated_watch_minutes: 120      # Aba migrated: pool acompanhado por 2 h após a migração (como o screener)
+  market_window_minutes: 10        # Termômetro de mercado: taxas por minuto nesta janela (ADR 0027)
+  market_reference_strategy: padre_soon_fast_exit   # Últimos 20 trades dela entram no termômetro
+  market_reached_usd: "9000"       # % dos tokens de 5 a 30 min que chegaram a este mcap
 
 execution:
   delay_ms: 1000                   # Latência simulada entre decidir e executar
@@ -50,17 +53,28 @@ wallet:                            # Uma carteira destas por estratégia (decis�
 report:
   summary_seconds: 30              # Resumo no terminal
 
-# Rodada 5 (30/10): decisão do autor depois da rodada 4 (docs/analises/estudo-laboratorio.md).
-# - Parar de variar a entrada da aba soon (C5). A referência fica intacta como controle.
-# - A7: a mesma referência com latência de 300 ms e 0 ms, nos mesmos tokens.
-# - A5: H1 na aba migrated (pool do PumpSwap), adaptada ao lab (ADR 0026).
-# Descartadas na rodada 4: soon_maduro e soon_maduro_alvo_1_5. Antes: soon_maduro_v2,
-# soon_sem_topo, soon_perto_migracao, soon_pullback, padre_soon, padre_soon_strict,
-# fast_exit_1_2x e fast_exit_idade_1min.
+metadata:                          # Links sociais do token, só registro (ADR 0027)
+  gateways:                        # Só o CID sai da URI do token; a busca vai sempre para cá
+    - "https://pump.mypinata.cloud/ipfs/"   # 30/10: ~0,5 s (ipfs.io e dweb.link recusam com 429)
+    - "https://ipfs.filebase.io/ipfs/"
+  timeout_seconds: 5
+  per_minute: 60
+  max_bytes: 65536
+
+# Rodada 6 (31/10): decisões do autor depois da rodada 5 (docs/analises/estudo-laboratorio.md).
+# - Rodada de MEDIR o mercado (A3): cada entrada grava o termômetro e os links sociais
+#   (ADR 0027). O filtro de mercado só entra na rodada 7, validado com dados novos.
+# - Controles sem limite do dia e sem stop da carteira (`stop_below_sol: "0"`): operam o
+#   dia todo, para o termômetro ter dados de manhã, à tarde e à noite.
+# - "principal": limites do dia de stop 10% e alvo 5% (A8) e cópias (A10, ADR 0028):
+#   no máximo 2 entradas por símbolo no dia, e a 2ª só se a 1ª ganhou.
+# - A7 encerrada: 300 ms empatou com 1000 ms e nem 0 ms ficou positivo. Saem as duas.
+# - H1 só a partir de 1 min depois da migração.
 strategies:
-  # Referência geral (controle): o filtro do padre, com curva < 80% e 1 s de latência.
+  # Controle da aba soon: o filtro do padre, com curva < 80% e 1 s de latência.
   padre_soon_fast_exit:
     launchpads: [pumpfun]
+    stop_below_sol: "0"              # Controle: nunca para (rodadas 4 e 5 pararam em ~1h20)
     entry: &padre_soon
       min_volume_usd: "5000"
       min_market_cap_usd: "9000"
@@ -75,39 +89,48 @@ strategies:
       max_holding_minutes: "5"
       stale_exit_minutes: "2"
 
-  # A7: igual à referência, executando em 300 ms (meta realista com RPC própria/Jito).
-  padre_soon_300ms:
+  # A referência com as regras do autor: limites do dia e cópias.
+  padre_soon_principal:
     launchpads: [pumpfun]
-    delay_ms: 300
+    daily_stop_loss_pct: "10"
+    daily_take_profit_pct: "5"
+    max_entries_per_name: 2
+    name_reentry_after: win          # r4 e r5: cópia depois de perda -19% e -31%; depois de ganho +5% a +7%
     entry: *padre_soon
     exit: *saida_rapida
 
-  # A7: limite teórico, execução no evento seguinte. Se perder aqui, a aba soon está fora.
-  padre_soon_0ms:
-    launchpads: [pumpfun]
-    delay_ms: 0
-    entry: *padre_soon
-    exit: *saida_rapida
-
-  # H1 pré-registrada (docs/analises/2026-10-21-laboratorio-sinais.md), na aba migrated.
-  # O screener da Fase 1 vira os critérios que dá para medir on-chain (ADR 0026):
+  # Controle da H1 pré-registrada (docs/analises/2026-10-21-laboratorio-sinais.md), na aba
+  # migrated. O screener da Fase 1 vira os critérios que dá para medir on-chain (ADR 0026):
   # pool >= 10 SOL, top 10 <= 30%, criador <= 5%, até 2 h depois da migração.
   migrated_h1:
     tab: migrated
     launchpads: [pumpfun]
-    entry:
+    stop_below_sol: "0"              # Controle: precisa chegar a 30 tokens
+    entry: &h1
       min_market_cap_sol: "30"
       min_pool_sol: "10"
       max_top10_pct: "30"
       max_dev_pct: "5"
+      min_minutes_since_migration: "1"    # ~1º snapshot da H1 original (KITTY entrou aos 3 s)
       max_minutes_since_migration: "120"
       window_seconds: 300
       min_price_change_pct: "25"     # alta >= 25% em 5 min
       min_window_volume_pct_of_mcap: "10"  # volume de 5 min >= 10% do market cap
-    exit:                            # Saída da H1
+    exit: &saida_h1                  # Saída da H1
       stop_loss_pct: "40"
       take_profit_multiple: "1.3"
       take_profit_sell_fraction: "0.5"
       breakeven_after_partial: true
       max_holding_minutes: "30"
       stale_exit_minutes: "10"       # ⚑ não definido na H1: 10 min sem trade no pool
+
+  # A H1 com as regras do autor: limites do dia e cópias.
+  migrated_h1_principal:
+    tab: migrated
+    launchpads: [pumpfun]
+    daily_stop_loss_pct: "10"
+    daily_take_profit_pct: "5"
+    max_entries_per_name: 2
+    name_reentry_after: win
+    entry: *h1
+    exit: *saida_h1

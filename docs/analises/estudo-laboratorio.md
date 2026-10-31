@@ -2,7 +2,7 @@
 
 > **Documento vivo e fonte de verdade do estudo.** Consulte antes de propor ou mudar qualquer estratégia, filtro ou saída. Atualize ao fim de cada rodada (modelo na seção 8). Regras de uso: CLAUDE.md §8.
 
-Última atualização: 30/10/2026, com a rodada 4 em andamento.
+Última atualização: 31/10/2026, com a rodada 5 encerrada e a rodada 6 pronta para começar.
 
 ---
 
@@ -184,7 +184,7 @@ Arquivo final. Ficaram 13 posições abertas quando o bot parou, e elas não ent
 
   O stop sai pior que o configurado porque o despejo vem num trade só, não por causa da latência. Falta medir a latência na **entrada**, e isso só dá para fazer ao vivo.
 
-### Rodada 5 — latência (A7) e H1 na aba migrated (30/10, a iniciar) · `data/lab.sqlite`
+### Rodada 5 — latência (A7) e H1 na aba migrated (30/10, 14:35–16:46) · `data/lab.sqlite_v4_rodada5`
 
 - **Estratégias:**
   - `padre_soon_fast_exit`: a referência, sem mudança;
@@ -195,6 +195,58 @@ Arquivo final. Ficaram 13 posições abertas quando o bot parou, e elas não ent
 - **Perguntas desta rodada:**
   1. **A7:** com 300 ms ou 0 ms, a referência fica positiva nos mesmos tokens? Análise pareada contra a de 1000 ms.
   2. **A5/H1:** com ≥ 30 tokens, a média por token passa de +5%, com o IC acima de zero?
+- **Resultado:** encerrada às 16:46 (2 h 11 min). 207 trades fechados.
+
+#### Análise final (31/10)
+
+| Estratégia | Tokens | Acerto | Média por token | IC 95% | P(>0) | P&L SOL |
+| --- | --- | --- | --- | --- | --- | --- |
+| padre_soon_fast_exit (1000 ms) | 55 | 11/55 | −18,0% | [−27,7; −6,9] | 0% | −2,521 |
+| padre_soon_300ms | 67 | 16/67 | −15,0% | [−22,3; −7,5] | 0% | −2,553 |
+| padre_soon_0ms | 79 | 26/79 | −6,5% | [−13,6; +0,8] | 4% | −1,315 |
+| migrated_h1 | 6 | 2/6 | −29,8% | [−59,4; −2,8] | 1% | −0,455 |
+
+- **Stop da carteira:** a referência parou às 15:55 e a de 300 ms às 16:13. Por isso a de 0 ms tem mais tokens. Só ela operou às 16h, com +2,6% (21 tokens).
+- **A7, pareado nos mesmos tokens:**
+  - 300 ms × 1000 ms (55 tokens): +1,1 ponto, IC [−5,4; +7,4]. Sem efeito;
+  - 0 ms × 1000 ms (55 tokens): +7,4 pontos, IC [−1,7; +16,3], com −10,6% contra −18,0%;
+  - 0 ms × 300 ms (67 tokens): +7,6 pontos, IC [+2,3; +13,2].
+
+  A latência pesa uns 7 pontos, mas só no limite teórico de 0 ms, que não existe na prática. **Mesmo assim, a de 0 ms não ficou positiva.** A A7 está encerrada: a latência não explica a perda da aba *soon*.
+- **Saídas:** alvos de +30% a +41% em média, stops de −26% a −32%. É o C4 de novo.
+- **H1 (6 tokens, abaixo dos 30 do critério):** 2 terminaram no stop na entrada (+7,7% e +12,6%), 2 por tempo (−23% e −34%) e 2 no stop (−47% e −94%). A OPTIMISM caiu de 1,10x para −94% sem passar pelo stop de −40%: é o gap do C4 também no pool.
+- **Cópias (mesmo símbolo, mint diferente):** de 30% a 40% das entradas. Na referência, a cópia depois de uma perda deu −31,2% (14) e a cópia depois de um ganho deu +4,9% (5). Na rodada 4 foi −19,0% (19) contra +6,6% (9). Virou a A10.
+- **Termômetro pelos nossos resultados:** testei nas rodadas 2 a 5 se a média dos últimos 5 ou 10 trades da referência prevê o próximo. Não prevê. Nas rodadas 2 e 3, o "quente" (média ≥ 0) foi **pior**: −14,3% contra +3,3%, e −36,5% contra −6,4%. Na rodada 4 foi um pouco melhor (−5,3% contra −12,9%). Na rodada 5 houve poucos casos.
+- **Incidente (erro do Claude, 31/10 10:06):** `python -m botsolana.lab --help` ligou o bot por cerca de 1 min, porque o comando não tratava argumentos desconhecidos. Ele gravou 5 trades do `padre_soon_0ms` no banco da rodada 5 (31/10 13:06–13:07 UTC, 1 posição aberta). **Eles estão fora de todos os números acima** (corte em `opened_at < 2026-10-31`). Continuam no arquivo, então qualquer análise nova desse banco precisa aplicar o mesmo corte. O CLI foi corrigido (ADR 0028).
+- **O que mudou no conhecimento consolidado:**
+  - A7 foi refutada;
+  - a A3 ganhou um resultado negativo, porque os nossos resultados recentes não servem de termômetro;
+  - surgiu a A10 (cópias).
+- **Decisão do autor (31/10):**
+  - o motivo principal é o momento do mercado, e é preciso filtrar mercados ruins com estratégias por regime (quente → soon, frio → migrated). Isso depende de uma análise profunda;
+  - no máximo 2 entradas por token, priorizando o ganho;
+  - limites do dia de 10% e 5%;
+  - escolheu cópia só depois de ganho, tirar as duas latências, desligar o stop da carteira nos controles e deixar o filtro de mercado para a rodada 7.
+
+### Rodada 6 — medir o mercado, limites do dia e cópias (31/10, a iniciar) · `data/lab.sqlite`
+
+- **Estratégias** (`config/lab.yaml`, ADR 0028):
+
+  | Estratégia | O que é |
+  | --- | --- |
+  | `padre_soon_fast_exit` | controle da aba *soon*: sem limite do dia, sem stop da carteira, entra em todas as cópias |
+  | `padre_soon_principal` | a mesma entrada e saída + limites do dia 10/5 + no máximo 2 por nome no dia, a 2ª só depois de ganho |
+  | `migrated_h1` | controle da H1: sem stop da carteira; espera 1 min depois da migração |
+  | `migrated_h1_principal` | H1 + limites do dia 10/5 + regra de cópias |
+
+  Todas gravam o termômetro (`mercado_*`) e os links sociais em cada entrada (ADR 0027).
+- **Duração:** pelo menos 2 dias, de manhã e à tarde.
+- **Perguntas desta rodada:**
+  1. **A3:** alguma faixa do termômetro separa os bons e os maus momentos na referência e na H1? Rodar `report regime`, pré-registrar uma regra e validá-la na rodada 7.
+  2. **A5/H1:** com ≥ 30 tokens, a média por token passa de +5%, com o IC acima de zero?
+  3. **A8:** com vários dias, os limites 10/5 melhoram o acumulado da "principal" em relação ao controle?
+  4. **A10:** com dados novos, a cópia depois de ganho continua melhor que a cópia depois de perda? Medir no controle, que entra em todas.
+  5. **A9:** os links sociais (`tem_twitter`, `twitter_reutilizado`) separam os ganhadores?
 - **Resultado:** *em andamento.*
 
 #### Nota parcial (30/10, 15:50) — pontos do autor e dados por hora
@@ -299,16 +351,18 @@ Só a referência passou de 50 tokens. Os `maduro` têm 15 tokens, e isso ainda 
 | Esperar 1 min de vida | o pior da rodada 1 (−17,8%) |
 | Alvo menor (1,2x) | rodada 1: pior que o 1,3x |
 | Mudar só a saída resolve | `whatif` da rodada 3: nenhuma saída fica positiva |
+| A7: a latência explica a perda da aba *soon* | rodada 5: 300 ms empatou com 1000 ms (+1,1 ponto); 0 ms ganhou 7 pontos e ficou em −6,5% (79 tokens, IC [−13,6; +0,8]) |
+| Usar os nossos últimos resultados como termômetro | rodadas 2 a 5: depois de uma sequência boa, o próximo trade não foi melhor (nas rodadas 2 e 3, foi pior) |
 
 ### Em aberto (indícios, sem confirmação)
 
 | # | Hipótese | Indício | Como testar |
 | --- | --- | --- | --- |
-| A3 | O resultado depende do horário e do momento do mercado | rodadas 2 e 3 opostas em sequência; só 1 hora positiva em 8 (r4 11h, +3,4%) | rodada 6: dividir o resultado pelas faixas do termômetro (`mercado_*`) e validar com dados novos |
-| A5 | H1 (migrados: alta ≥ 25% + volume) | não executada | rodada 5: `migrated_h1` (ADR 0026) |
+| A3 | O resultado depende do horário e do momento do mercado | rodadas 2 e 3 opostas em sequência; só 2 horas positivas (r4 11h, +3,4%; r5 16h no 0 ms, +2,6%). Os nossos últimos resultados **não** servem de termômetro (r2 a r5) | rodada 6: `report regime` pelas faixas do `mercado_*`; rodada 7: filtro pré-registrado, com dados novos |
+| A5 | H1 (migrados: alta ≥ 25% + volume) | rodada 5: 6 tokens, −29,8%, longe dos 30 | rodada 6: `migrated_h1`, controle sem stop da carteira |
 | A8 | Limites do dia (stop 10%, alvo 5%) melhoram o resultado acumulado | simulação: cortam os dias ruins (−50% → −10%), mas a média por trade não muda | rodada 6: `padre_soon_limite_dia` e `migrated_h1_limite_dia` contra as versões sem limite, por vários dias |
 | A9 | Links sociais (twitter, site, twitter não reutilizado) separam ganhadores | ideia do autor (narrativa); ~25% dos tokens usam metadata de ferramentas de lançamento | rodada 6: dividir o resultado por `tem_twitter`, `twitter_reutilizado` e `metadata_host` |
-| A7 | A latência de 1 s mais o despejo em bloco criam a assimetria da saída (C4) | 3 alvos que viraram −20% a −70% em menos de 1 s; stop médio de −28,6% | `whatif`: latência só na venda não muda (−10,5% → −9,2% em 0 ms). Rodada 5: `padre_soon_300ms` e `padre_soon_0ms`, pareado com a referência |
+| A10 | Cópias (mesmo símbolo, mint diferente): depois de um ganho, a cópia vai bem; depois de uma perda, vai mal | depois de perda: −19,0% (r4, 19) e −31,2% (r5, 14); depois de ganho: +6,6% (r4, 9) e +4,9% (r5, 5). Achado nos mesmos dados | rodada 6: `padre_soon_principal` (2 por nome no dia, a 2ª só depois de ganho); medir as duas no controle, que entra em todas |
 
 ## 7. Arquivos e comandos
 
@@ -316,10 +370,11 @@ Só a referência passou de 50 tokens. Os `maduro` têm 15 tokens, e isso ainda 
 | --- | --- |
 | Estratégias ativas | `config/lab.yaml` (o comentário do topo diz a rodada) |
 | Trades da rodada atual | `data/lab.sqlite` |
-| Rodadas anteriores | `data/lab.sqlite_v1_madurovenceu` (rodada 2), `data/lab.sqlite_v2_piorrodada` (rodada 3) |
+| Rodadas anteriores | `data/lab.sqlite_v1_madurovenceu` (rodada 2), `data/lab.sqlite_v2_piorrodada` (rodada 3), `data/lab.sqlite_v3_rodada4` (rodada 4), `data/lab.sqlite_v4_rodada5` (rodada 5, cortar em `opened_at < 2026-10-31`) |
 | Log detalhado | `data/lab.log` |
 | Relatório | `uv run python -m botsolana.lab report` |
 | Outras saídas | `uv run python -m botsolana.lab whatif [estratégia]` |
+| Resultado por faixa do mercado e por link social | `uv run python -m botsolana.lab regime [estratégia]` |
 | Ler um banco de rodada antiga | `sqlite3 "file:data/<arquivo>?immutable=1"` |
 
 ## 8. Modelo para registrar uma rodada

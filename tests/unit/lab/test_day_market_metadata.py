@@ -238,11 +238,22 @@ def test_engine_requests_metadata_and_merges_the_answer(tmp_path: Path) -> None:
     assert "mcap_usd" in metrics  # os campos antigos continuam
 
 
-def test_next_round_lab_yaml_is_valid() -> None:
-    from botsolana.lab.config import load_lab_config
+def test_round_6_lab_yaml_has_the_author_decisions() -> None:
+    from .helpers import REAL_CONFIG
 
-    from .helpers import ROOT
-
-    config = load_lab_config(ROOT / "config" / "lab.rodada6.yaml")
+    config = REAL_CONFIG
     assert config.metadata is not None
-    assert config.strategies["padre_soon_limite_dia"].daily_stop_loss_pct == D(10)
+    assert set(config.strategies) == {
+        "padre_soon_fast_exit",
+        "padre_soon_principal",
+        "migrated_h1",
+        "migrated_h1_principal",
+    }
+    for control in ("padre_soon_fast_exit", "migrated_h1"):
+        assert config.stop_below_for(control) == D(0)
+        assert config.strategies[control].daily_stop_loss_pct is None
+    for main in ("padre_soon_principal", "migrated_h1_principal"):
+        strategy = config.strategies[main]
+        assert (strategy.daily_stop_loss_pct, strategy.daily_take_profit_pct) == (D(10), D(5))
+        assert (strategy.max_entries_per_name, strategy.name_reentry_after) == (2, "win")
+        assert config.stop_below_for(main) == config.wallet.stop_below_sol
