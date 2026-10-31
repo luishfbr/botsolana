@@ -164,7 +164,7 @@ def test_restart_restores_wallets_and_open_positions(tmp_path: Path) -> None:
 def test_wallet_stop_blocks_new_entries() -> None:
     wallet = Wallet.fresh("x", LAB_CONFIG.wallet)
     wallet.cash = Decimal("2.4")
-    assert wallet.check_stop(LAB_CONFIG.wallet)
+    assert wallet.check_stop(LAB_CONFIG.wallet.stop_below_sol)
     assert "carteira parada (stop)" in wallet.blockers("m", Decimal("0.3"), LAB_CONFIG.wallet)
 
 

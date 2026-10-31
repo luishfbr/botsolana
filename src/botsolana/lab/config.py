@@ -162,6 +162,15 @@ class StrategyConfig(_Frozen):
     # Atingido um deles, a estratégia não abre posição até o dia seguinte (ADR 0027).
     daily_stop_loss_pct: StrictDecimal | None = Field(default=None, gt=0, lt=100)
     daily_take_profit_pct: StrictDecimal | None = Field(default=None, gt=0)
+    # Stop da carteira própria; ausente = `wallet.stop_below_sol`. "0" desliga (os
+    # controles da rodada 6 operam o tempo todo para medir o mercado).
+    stop_below_sol: StrictDecimal | None = Field(default=None, ge=0)
+    # Cópias: tokens com o mesmo símbolo e mint diferente, no mesmo dia de Brasília
+    # (ADR 0028). No máximo `max_entries_per_name` entradas por nome, e a próxima só
+    # entra se a anterior do nome fechou com o resultado de `name_reentry_after`.
+    # Ausente = sem limite por nome.
+    max_entries_per_name: int | None = Field(default=None, ge=1)
+    name_reentry_after: Literal["win", "loss", "any"] = "any"
     entry: EntryFilters
     exit: ExitRules
 
@@ -207,6 +216,10 @@ class LabConfig(_Frozen):
         for name in self.strategies:
             if not name.replace("_", "").isalnum() or len(name) > 40:
                 raise ValueError(f"nome de estratégia inválido: {name!r}")
+        for name, strategy in self.strategies.items():
+            stop = strategy.stop_below_sol
+            if stop is not None and stop >= self.wallet.initial_sol:
+                raise ValueError(f"{name}: stop_below_sol deve ser menor que initial_sol")
         return self
 
     def delay_ms_for(self, strategy: str) -> int:
@@ -215,6 +228,13 @@ class LabConfig(_Frozen):
         if config is not None and config.delay_ms is not None:
             return config.delay_ms
         return self.execution.delay_ms
+
+    def stop_below_for(self, strategy: str) -> Decimal:
+        """Stop da carteira de uma estratégia (o geral, se ela não tem o seu)."""
+        config = self.strategies.get(strategy)
+        if config is not None and config.stop_below_sol is not None:
+            return config.stop_below_sol
+        return self.wallet.stop_below_sol
 
 
 def parse_lab_config(text: str) -> LabConfig:

@@ -7,6 +7,8 @@ Uma carteira por estratégia, em SOL e com `Decimal`:
 - o patrimônio para o stop é o `cash` mais o custo das posições abertas, como no
   serviço `paper` (ADR 0024);
 - uma entrada por token e por estratégia (sem reentrada);
+- cópias (ADR 0028): o resultado da última entrada de cada símbolo no dia de Brasília
+  fica em `names`. É remontado do SQLite ao reiniciar, porque vem das posições;
 - limites do dia (ADR 0027): o patrimônio marcado a mercado é comparado com o do
   início do dia (meia-noite de Brasília). O dia não é gravado no SQLite: depois de
   reiniciar, conta a partir do reinício.
@@ -17,7 +19,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Literal
 
+from botsolana.core.clock import BRASILIA
 from botsolana.lab.config import ExitRules, WalletConfig
 
 ZERO = Decimal(0)
@@ -46,6 +50,22 @@ class Position:
         return self.proceeds_sol - self.cost_sol
 
 
+def name_key(symbol: str) -> str | None:
+    """Nome usado para achar cópias: o símbolo sem espaços e sem caixa."""
+    key = symbol.strip().casefold()
+    return key or None
+
+
+@dataclass(slots=True)
+class NameRecord:
+    """Entradas de um símbolo num dia, e o resultado da última (None = aberta)."""
+
+    day: date
+    entries: int
+    last_mint: str
+    last_pnl: Decimal | None = None
+
+
 @dataclass(slots=True)
 class Wallet:
     strategy: str
@@ -59,6 +79,7 @@ class Wallet:
     day: date | None = None
     day_start_equity: Decimal = ZERO
     day_stop: str | None = None  # "stop_do_dia" ou "alvo_do_dia" até o dia virar
+    names: dict[str, NameRecord] = field(default_factory=dict)  # por `name_key`
 
     @classmethod
     def fresh(cls, strategy: str, config: WalletConfig) -> Wallet:
@@ -86,9 +107,33 @@ class Wallet:
             reasons.append("saldo insuficiente")
         return reasons
 
-    def check_stop(self, config: WalletConfig) -> bool:
+    def name_blocker(
+        self,
+        symbol: str,
+        today: date,
+        max_entries: int | None,
+        reentry_after: Literal["win", "loss", "any"],
+    ) -> str | None:
+        """Motivo para não entrar numa cópia de um nome já operado hoje (ADR 0028)."""
+        key = name_key(symbol)
+        if max_entries is None or key is None:
+            return None
+        record = self.names.get(key)
+        if record is None or record.day != today:
+            return None
+        if record.entries >= max_entries:
+            return f"nome já operado {record.entries}x hoje"
+        if record.last_pnl is None:
+            return "entrada anterior do nome ainda aberta"
+        if reentry_after == "win" and record.last_pnl <= 0:
+            return "entrada anterior do nome perdeu"
+        if reentry_after == "loss" and record.last_pnl > 0:
+            return "entrada anterior do nome ganhou"
+        return None
+
+    def check_stop(self, stop_below_sol: Decimal) -> bool:
         """Liga o stop se o patrimônio caiu abaixo do limite. Devolve se acabou de ligar."""
-        if not self.stopped and self.equity < config.stop_below_sol:
+        if not self.stopped and self.equity < stop_below_sol:
             self.stopped = True
             return True
         return False
@@ -124,6 +169,12 @@ class Wallet:
         self.cash -= position.cost_sol
         self.open[position.mint] = position
         self.traded.add(position.mint)
+        key = name_key(position.symbol)
+        if key is not None:
+            day = position.opened_at.astimezone(BRASILIA).date()
+            record = self.names.get(key)
+            entries = record.entries + 1 if record is not None and record.day == day else 1
+            self.names[key] = NameRecord(day=day, entries=entries, last_mint=position.mint)
 
     def sold(self, position: Position, net_sol: Decimal) -> None:
         self.cash += net_sol
@@ -135,3 +186,6 @@ class Wallet:
         self.realized_pnl += position.pnl_sol
         if position.pnl_sol > 0:
             self.wins += 1
+        record = self.names.get(name_key(position.symbol) or "")
+        if record is not None and record.last_mint == position.mint:
+            record.last_pnl = position.pnl_sol

@@ -95,9 +95,18 @@ Edite `config/lab.yaml` e salve. Em até 5 s, o terminal mostra uma destas mensa
 - A linha `mercado:` do resumo é o termômetro: criações e migrações por minuto, SOL por minuto na curva, % dos tokens novos que chegam a $9k e os últimos trades da referência. Os mesmos números vão para cada entrada (`mercado_*` no `entry_metrics`).
 - A seção `metadata:` liga a busca dos links sociais (`tem_twitter`, `tem_telegram`, `tem_site`, `twitter_reutilizado`, `metadata_host`). Para desligar, apague a seção.
 
+### Cópias e stop da carteira por estratégia (ADR 0028)
+
+- `max_entries_per_name` na estratégia: no máximo N entradas em tokens com o mesmo símbolo (sem diferenciar maiúsculas e espaços) no mesmo dia de Brasília. `name_reentry_after` diz o que a entrada anterior do nome precisa ter dado para liberar a próxima: `win`, `loss` ou `any`. Enquanto a anterior está aberta, a cópia não entra.
+- `stop_below_sol` na estratégia substitui o `wallet.stop_below_sol` só para ela. `"0"` desliga o stop da carteira (usado nos controles).
+
 ### Próxima rodada
 
-`config/lab.rodada6.yaml` é a configuração preparada para a rodada 6. Para trocar de rodada: pare o bot, arquive o banco (ver "Começar do zero") e rode `git mv config/lab.rodada6.yaml config/lab.yaml`, ou copie o conteúdo para dentro dele.
+Prepare a próxima rodada num arquivo à parte (`config/lab.rodadaN.yaml`), nunca no `lab.yaml` com o bot rodando. Para trocar de rodada: pare o bot, arquive o banco (ver "Começar do zero") e rode `git mv config/lab.rodadaN.yaml config/lab.yaml`.
+
+### Resultado por faixa do mercado
+
+`uv run python -m botsolana.lab regime [estratégia]` divide o resultado por token pelos tercis de cada campo `mercado_*` e pelos links sociais, com IC 95% por bootstrap. É exploratório: uma regra tirada daí só vale depois de se repetir na rodada seguinte.
 
 ### Saídas, na ordem em que são checadas
 

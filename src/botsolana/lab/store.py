@@ -218,6 +218,4 @@ class LabStore:
             wallet.sold(position, Decimal(proceeds))
             if closed_at is not None:
                 wallet.closed_position(position)
-        for wallet in wallets.values():
-            wallet.check_stop(config)
-        return wallets
+        return wallets  # o stop é conferido pelo motor, que sabe o de cada estratégia

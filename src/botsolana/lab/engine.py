@@ -38,7 +38,7 @@ from botsolana.lab.strategies import (
     entry_snapshot,
     exit_decision,
 )
-from botsolana.lab.wallet import Position, Wallet
+from botsolana.lab.wallet import Position, Wallet, name_key
 from botsolana.paper.costs import buy_costs, sell_costs, total_sol
 
 log = get_logger(__name__)
@@ -106,6 +106,8 @@ class LabEngine:
         self._metadata_wanted: dict[str, str] = {}  # mint -> uri
         self._social: dict[str, dict[str, str]] = {}  # mint -> campos
         self._ensure_wallets()
+        for name, wallet in self.wallets.items():
+            wallet.check_stop(config.stop_below_for(name))
         for position in self._positions():
             self.ledger.watched.add(position.mint)
             if position.pool:
@@ -184,6 +186,7 @@ class LabEngine:
         needed = wallet_config.trade_size_sol + total_sol(
             buy_costs(wallet_config.trade_size_sol, self.config.execution.costs)
         )
+        today = now.astimezone(BRASILIA).date()
         for name, strategy in self.config.strategies.items():
             if not strategy.enabled or strategy.tab != tab or "pumpfun" not in strategy.launchpads:
                 continue
@@ -192,9 +195,29 @@ class LabEngine:
             wallet = self.wallets[name]
             if wallet.blockers(token.mint, needed, wallet_config):
                 continue
+            if strategy.max_entries_per_name is not None and (
+                self._buying_name(name, token.symbol)
+                or wallet.name_blocker(
+                    token.symbol, today, strategy.max_entries_per_name, strategy.name_reentry_after
+                )
+            ):
+                continue
             if entry_blockers(token, strategy.entry, now, self.sol_usd, tab):
                 continue
             self._place_buy(name, strategy, token, now, phase)
+
+    def _buying_name(self, strategy: str, symbol: str) -> bool:
+        """Há compra pendente de outro token com o mesmo nome (cópias saem juntas)."""
+        key = name_key(symbol)
+        if key is None:
+            return False
+        for (name, mint), order in self._orders.items():
+            pending = self.ledger.tokens.get(mint)
+            if name != strategy or order.side != "buy" or pending is None:
+                continue
+            if name_key(pending.symbol) == key:
+                return True
+        return False
 
     def _place_buy(
         self, name: str, strategy: StrategyConfig, token: TokenState, now: datetime, phase: Phase
@@ -398,7 +421,7 @@ class LabEngine:
             )
             self._release(order.mint)
             self._check_day_limits(order.strategy, wallet, now)
-            if wallet.check_stop(self.config.wallet):
+            if wallet.check_stop(self.config.stop_below_for(order.strategy)):
                 log.warning(
                     "lab_wallet_stopped", strategy=order.strategy, equity=str(wallet.equity)
                 )
