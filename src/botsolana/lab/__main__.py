@@ -4,6 +4,7 @@ Uso:
     uv run python -m botsolana.lab            # roda (Ctrl+C para parar)
     uv run python -m botsolana.lab report     # relatório a partir do SQLite
     uv run python -m botsolana.lab whatif [estratégia]  # outras saídas nos mesmos trades
+    uv run python -m botsolana.lab regime [estratégia]  # resultado por faixa do termômetro
 
 Variáveis opcionais: BOTSOLANA_LAB_CONFIG (padrão config/lab.yaml) e
 BOTSOLANA_LAB_DATA (padrão data/).
@@ -25,6 +26,7 @@ from botsolana.lab.config import LabConfig, load_lab_config
 from botsolana.lab.engine import LabEngine
 from botsolana.lab.metadata import metadata_loop
 from botsolana.lab.prices import fetch_sol_usd
+from botsolana.lab.regime import regime_report
 from botsolana.lab.reload import ConfigWatcher
 from botsolana.lab.report import live_summary, sqlite_report
 from botsolana.lab.store import LabStore
@@ -111,6 +113,11 @@ async def run(config: LabConfig, config_path: Path, data: Path) -> None:
 
 
 def main(argv: list[str]) -> int:
+    command = argv[1] if len(argv) > 1 else None
+    if command not in (None, "report", "whatif", "regime"):
+        # Qualquer outro argumento (inclusive --help) só mostra o uso: nunca liga o bot.
+        print(__doc__)
+        return 0 if command in ("-h", "--help", "help") else 2
     config_path, data = _paths()
     config = load_lab_config(config_path)
     if argv[1:2] == ["report"]:
@@ -119,6 +126,9 @@ def main(argv: list[str]) -> int:
     if argv[1:2] == ["whatif"]:
         strategy = argv[2] if len(argv) > 2 else None
         print(whatif_report(data / "lab.sqlite", config, strategy))
+        return 0
+    if command == "regime":
+        print(regime_report(data / "lab.sqlite", argv[2] if len(argv) > 2 else None))
         return 0
     data.mkdir(parents=True, exist_ok=True)
     with (data / "lab.log").open("a", encoding="utf-8", buffering=1) as log_file:
