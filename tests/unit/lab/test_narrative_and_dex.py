@@ -171,12 +171,10 @@ def test_engine_requests_dex_once_and_keeps_the_metadata(tmp_path: Path) -> None
     assert (metrics["tem_twitter"], metrics["dex_perfil_pago"]) == ("1", "1")
 
 
-def test_round_7_lab_yaml_turns_on_the_new_records() -> None:
-    from botsolana.lab.config import load_lab_config
+def test_lab_yaml_turns_on_the_new_records() -> None:
+    from .helpers import REAL_CONFIG
 
-    from .helpers import ROOT
-
-    config = load_lab_config(ROOT / "config" / "lab.rodada7.yaml")
+    config = REAL_CONFIG
     assert config.dexscreener is not None
     assert config.dexscreener.base_url == "https://api.dexscreener.com"
     assert config.tracking.narrative_window_minutes == 30

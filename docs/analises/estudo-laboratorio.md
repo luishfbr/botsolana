@@ -275,6 +275,9 @@ Arquivo final. Ficaram 13 posições abertas quando o bot parou, e elas não ent
     - B: a onda de narrativa, ou seja, quantos tokens com nome igual ou parecido foram criados nos 30 min antes da entrada;
     - C: se o dev pagou perfil ou boost no DexScreener.
   - a API do X (paga) fica de fora por enquanto.
+- **Bot parado (31/10, 12:37):** o processo da rodada 6 parou, sem erro no log e por causa desconhecida (provavelmente o terminal). O autor decidiu religar às 12:46 já com os registros A, B e C, **no mesmo banco e com as mesmas estratégias**.
+  - As entradas de antes das 12:46 não têm os campos `twitter_tipo`, `narrativa_*` e `dex_*`.
+  - O reinício zera o dia: as duas "principal" voltam a operar em 31/10, com o dia contado a partir do reinício. Na análise do A8, 31/10 conta como dois "dias", antes e depois das 12:46.
 
 #### Nota parcial (30/10, 15:50) — pontos do autor e dados por hora
 

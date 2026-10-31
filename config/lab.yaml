@@ -34,6 +34,7 @@ tracking:
   market_window_minutes: 10        # Termômetro de mercado: taxas por minuto nesta janela (ADR 0027)
   market_reference_strategy: padre_soon_fast_exit   # Últimos 20 trades dela entram no termômetro
   market_reached_usd: "9000"       # % dos tokens de 5 a 30 min que chegaram a este mcap
+  narrative_window_minutes: 30     # Onda de narrativa: nomes iguais/parecidos criados antes (ADR 0029)
 
 execution:
   delay_ms: 1000                   # Latência simulada entre decidir e executar
@@ -61,6 +62,16 @@ metadata:                          # Links sociais do token, só registro (ADR 0
   per_minute: 60
   max_bytes: 65536
 
+dexscreener:                       # Perfil pago e boosts do token, só registro (ADR 0029)
+  base_url: "https://api.dexscreener.com"
+  timeout_seconds: 5
+  per_minute: 60                   # Limite publicado do endpoint de pedidos: 60/min
+
+# Rodada 6, a partir de 31/10 12:46 (decisão do autor): mesmas estratégias e mesmo banco,
+# agora com novos registros em cada entrada (ADR 0029): tipo do link do twitter (A), onda
+# de narrativa nos 30 min antes (B) e perfil pago/boosts no DexScreener (C). Só registro:
+# nenhum filtro novo. O filtro de mercado e a rodada 7 saem da análise (`report regime`).
+#
 # Rodada 6 (31/10): decisões do autor depois da rodada 5 (docs/analises/estudo-laboratorio.md).
 # - Rodada de MEDIR o mercado (A3): cada entrada grava o termômetro e os links sociais
 #   (ADR 0027). O filtro de mercado só entra na rodada 7, validado com dados novos.
