@@ -26,6 +26,15 @@ uv run python -m botsolana.lab report
 
 Mostra, por estratégia, os trades, o acerto, o P&L em SOL, o P&L médio por trade e o resultado sobre a banca, além dos últimos trades fechados. Funciona com o bot rodando ou parado.
 
+### Por dia e portfólio (ADR 0030)
+
+```bash
+uv run python -m botsolana.lab report dias                                    # banco atual
+uv run python -m botsolana.lab report dias data/lab.sqlite_v5 data/lab.sqlite_v6  # vários bancos
+```
+
+Mostra uma linha por estratégia e por dia de Brasília: tokens, acerto, média por token, IC 95% e banca. No fim vem o portfólio, a soma de todas as carteiras, com o pior dia e o desvio padrão da banca por dia. Diversificar ajuda se o desvio do portfólio fica abaixo do de cada carteira sem piorar a média.
+
 Para análises mais finas, abra o SQLite. A tabela `positions` tem as métricas do momento da entrada em `entry_metrics` (JSON) e a tabela `fills` tem cada execução:
 
 ```bash
@@ -83,6 +92,9 @@ Edite `config/lab.yaml` e salve. Em até 5 s, o terminal mostra uma destas mensa
 | `min_market_cap_sol` | market cap, em SOL |
 | `min_pool_sol` | SOL no pool do PumpSwap (só aba migrated) |
 | `min_minutes_since_migration` / `max_minutes_since_migration` | minutos desde a migração (só aba migrated) |
+| `min_drawdown_from_high_pct` + `high_window_minutes` | queda desde a máxima das últimas N barras de 1 minuto do pool (padrão 30) |
+| `min_rebound_pct` + `rebound_window_minutes` | alta sobre a mínima das últimas N barras de 1 minuto do pool (padrão 5) |
+| `min_smart_wallets` | carteiras vencedoras que compraram o token na janela de `tracking.smart_money` (60 s) |
 
 ### Aba e latência (ADR 0026)
 
@@ -107,6 +119,13 @@ Edite `config/lab.yaml` e salve. Em até 5 s, o terminal mostra uma destas mensa
 - A seção `dexscreener:` liga a consulta de perfil pago e boosts: `dex`, `dex_perfil_pago`, `dex_pedidos` e `dex_boosts`. Para desligar, apague a seção.
 - Tudo isso é só registro: nenhum desses campos é filtro de entrada.
 
+### Carteiras vencedoras e pools fundos (ADR 0030)
+
+- `tracking.smart_money` define a carteira vencedora: nas últimas 24 h, ≥ 5 tokens fechados, acerto ≥ 60%, resultado > 0 e retenção mediana ≥ 20 s. Toda entrada grava `vencedoras_compraram`, `vencedoras_seguram`, `carteiras_no_livro` e `livro_minutos`.
+- O livro fica só na memória: ao religar, começa vazio. Nas primeiras horas quase não há vencedoras, e a `soon_vencedoras` quase não entra.
+- `tracking.deep_pool_min_sol`: o pool que chega a esse SOL na janela da aba migrated segue acompanhado até `deep_pool_watch_hours` depois da migração, no máximo `deep_pool_max` ao mesmo tempo. A linha `livro:` do resumo mostra quantos estão sendo acompanhados.
+- Se a RPC pública recusar assinaturas, aparece `lab_feed_subscribe_failed` no log. Nesse caso, baixe o `deep_pool_max`.
+
 ### Próxima rodada
 
 Prepare a próxima rodada num arquivo à parte (`config/lab.rodadaN.yaml`), nunca no `lab.yaml` com o bot rodando. Para trocar de rodada: pare o bot, arquive o banco (ver "Começar do zero") e rode `git mv config/lab.rodadaN.yaml config/lab.yaml`.
@@ -119,7 +138,7 @@ Prepare a próxima rodada num arquivo à parte (`config/lab.rodadaN.yaml`), nunc
 
 1. `stale_exit_minutes`: sem nenhum trade no token por esse tempo.
 2. `stop_loss_pct`: queda desde a entrada. Depois da parcial, com `breakeven_after_partial: true`, o stop sobe para o preço de entrada.
-3. `take_profit_multiple` + `take_profit_sell_fraction`: no alvo, vende essa fração (1 = tudo).
+3. `take_profit_multiple` + `take_profit_sell_fraction`: no alvo, vende essa fração (1 = tudo). Com `take_profit_net_pct`, o alvo também é atingido quando vender tudo agora renderia esse % depois de taxas e custos. O que vier primeiro.
 4. `max_holding_minutes`: tempo máximo na posição.
 
 As mudanças em `feed`, `wallet.initial_sol` e `tracking` só valem depois de reiniciar.

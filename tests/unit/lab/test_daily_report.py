@@ -56,3 +56,20 @@ def test_several_files_are_merged(tmp_path: Path) -> None:
 
 def test_missing_file_is_reported(tmp_path: Path) -> None:
     assert "Nenhum dado" in daily_report([tmp_path / "nada.sqlite"], Decimal(5))
+
+
+def test_round_7_config_is_valid() -> None:
+    from botsolana.lab.config import load_lab_config
+
+    from .helpers import ROOT
+
+    config = load_lab_config(ROOT / "config" / "lab.rodada7.yaml")
+    strategies = config.strategies
+    control = strategies["padre_soon_fast_exit"]
+    smart = strategies["soon_vencedoras"]
+    # A vencedoras é o controle + o filtro: a mesma entrada e a mesma saída (pareado).
+    assert smart.entry.model_copy(update={"min_smart_wallets": None}) == control.entry
+    assert smart.exit == control.exit
+    assert smart.entry.min_smart_wallets == 2
+    assert strategies["estabelecidos"].exit.take_profit_net_pct == Decimal(5)
+    assert config.tracking.deep_pool_min_sol == Decimal(100)

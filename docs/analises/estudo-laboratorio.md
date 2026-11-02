@@ -441,7 +441,30 @@ Só a referência passou de 50 tokens. Os `maduro` têm 15 tokens, e isso ainda 
   2. No pareado, a `soon_vencedoras` fica à frente do controle?
   3. A soma das carteiras varia menos por dia que cada uma sozinha (`report dias`)?
   4. Com 3 dias ou mais, a H1 passa de 30 tokens com o IC acima de zero?
-- **Resultado:** *a iniciar.*
+- **Correção de rumo (erro do Claude, 01/11):** o plano e o ADR 0030 dizem que o pool do PumpSwap cobra ~0,3% e que, por isso, o custo da `estabelecidos` seria menor. Os fills reais da `migrated_h1` em 31/10 e 01/11 mostram outra coisa:
+
+  | Market cap (SOL) | Taxa por lado |
+  | --- | --- |
+  | < ~380 | 1,235% |
+  | ~380 a ~1.400 | 1,186% |
+  | > ~1.400 | 1,137% |
+
+  A ida e volta no pool custa ~3,2%, quase o mesmo que na curva. Para +5% líquido, o preço precisa chegar a ~1,085x. O motor não muda, porque o alvo líquido usa a taxa real de cada evento. O que muda é a premissa: a hipótese A12 passa a depender só de o preço oscilar menos por trade num pool fundo, e não de um custo menor.
+- **Ferramentas novas:**
+  - `report dias [arquivos]`: resultado por dia e de portfólio;
+  - o `whatif` usa a taxa de cada trade e testa alvos líquidos de 3%, 5% e 8%. Calibração com os dados de 01/11: +2,0% estimado contra +0,8% real (o `whatif` é ~1 ponto otimista).
+- **Portfólio da rodada 6 (`report dias`, 31/10 e 01/11):**
+
+  | Carteira | 31/10 | 01/11 | Desvio diário |
+  | --- | --- | --- | --- |
+  | controle soon | −66,9% | +0,7% | 33,8% |
+  | soon principal | −5,6% | +8,0% | 6,8% |
+  | migrated_h1 | −3,2% | −15,7% | 6,3% |
+  | migrated_h1 principal | +5,0% | −11,2% | 8,1% |
+  | **portfólio** | −17,7% | −4,6% | 6,6% |
+
+  O portfólio variou menos que o controle soon, mas a média continuou negativa. Diversificar entre carteiras sem vantagem só reduz a variação; não cria vantagem.
+- **Resultado:** *a iniciar.* Para começar: parar a v7, `mv data/lab.sqlite data/lab.sqlite_v7` e `cp config/lab.rodada7.yaml config/lab.yaml`, depois religar.
 
 ## 6. Conhecimento consolidado
 
