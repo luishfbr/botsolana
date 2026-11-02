@@ -107,3 +107,13 @@ def test_whatif_on_a_database_from_before_paths(tmp_path: Path) -> None:
     db.close()
     text = whatif_report(tmp_path / "lab.sqlite", LAB_CONFIG, None)
     assert "Nenhum trade fechado com caminho" in text
+
+
+def test_net_target_multiple_yields_the_net_result() -> None:
+    from botsolana.lab.whatif import net_target_multiple
+
+    multiple = net_target_multiple(D(5), LAB_CONFIG)
+    assert abs(pnl_pct(multiple, LAB_CONFIG) - D(5)) < D("0.01")
+    assert D("1.08") < multiple < D("1.10")  # ida e volta de ~3,3% na curva
+    cheaper = net_target_multiple(D(5), LAB_CONFIG, fee=D("0.003"))
+    assert cheaper < multiple  # taxa menor, alvo menor no preço
