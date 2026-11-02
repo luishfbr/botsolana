@@ -2,7 +2,7 @@
 
 > **Documento vivo e fonte de verdade do estudo.** Consulte antes de propor ou mudar qualquer estratégia, filtro ou saída. Atualize ao fim de cada rodada (modelo na seção 8). Regras de uso: CLAUDE.md §8.
 
-Última atualização: 31/10/2026, com a rodada 5 encerrada e a rodada 6 pronta para começar.
+Última atualização: 01/11/2026, com a rodada 6 encerrada e a rodada 7 (carteiras por mercado) em preparação.
 
 ---
 
@@ -228,7 +228,7 @@ Arquivo final. Ficaram 13 posições abertas quando o bot parou, e elas não ent
   - limites do dia de 10% e 5%;
   - escolheu cópia só depois de ganho, tirar as duas latências, desligar o stop da carteira nos controles e deixar o filtro de mercado para a rodada 7.
 
-### Rodada 6 — medir o mercado, limites do dia e cópias (31/10, a iniciar) · `data/lab.sqlite`
+### Rodada 6 — medir o mercado, limites do dia e cópias (31/10–01/11) · `data/lab.sqlite_v5` e `data/lab.sqlite_v6`
 
 - **Estratégias** (`config/lab.yaml`, ADR 0028):
 
@@ -247,7 +247,69 @@ Arquivo final. Ficaram 13 posições abertas quando o bot parou, e elas não ent
   3. **A8:** com vários dias, os limites 10/5 melhoram o acumulado da "principal" em relação ao controle?
   4. **A10:** com dados novos, a cópia depois de ganho continua melhor que a cópia depois de perda? Medir no controle, que entra em todas.
   5. **A9:** os links sociais (`tem_twitter`, `twitter_reutilizado`) separam os ganhadores?
-- **Resultado:** *em andamento.*
+- **Resultado:** encerrada em 01/11 às 20:49. Os dados estão em dois arquivos, um por dia:
+  - `data/lab.sqlite_v5`: 31/10, entradas das 12:48 às 15:41;
+  - `data/lab.sqlite_v6`: 01/11, entradas das 09:37 às 14:50 e uma às 20:49.
+
+  As entradas da manhã de 31/10, antes do reinício das 12:46, não estão em nenhum dos dois. Os números delas estão na nota parcial abaixo. Depois das 20:50 de 01/11, o autor religou com a mesma configuração num banco novo (`data/lab.sqlite`, que vira `lab.sqlite_v7`).
+
+#### Análise final (01/11, 381 tokens no controle soon)
+
+| Estratégia | Dia | Tokens | Acerto | Média por token | IC 95% | P(>0) | Banca |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| padre_soon_fast_exit | 31/10 | 170 | 39% | −7,7% | [−13,2; −1,9] | 0% | −65,7% |
+| padre_soon_fast_exit | 01/11 | 211 | 42% | **+0,1%** | [−4,6; +4,7] | 51% | +0,6% |
+| padre_soon_principal | 31/10 | 7 | 14% | −15,8% | — | — | −5,5% |
+| padre_soon_principal | 01/11 | 15 | 40% | +10,4% | [−9,0; +34,2] | 81% | **+7,8%** (alvo do dia) |
+| migrated_h1 | 31/10 | 18 | 61% | −3,4% | [−29,2; +27,3] | 37% | −3,1% |
+| migrated_h1 | 01/11 | 14 | 50% | −22,1% | [−43,4; −2,0] | 2% | −15,5% |
+| migrated_h1_principal | 31/10 | 6 | 67% | +16,2% | — | — | +4,9% |
+| migrated_h1_principal | 01/11 | 5 | 20% | −43,9% | — | — | −11,0% |
+
+- **01/11 foi o melhor dia da referência até hoje, e mesmo assim deu zero a zero.** A diferença entre os dois dias (≈ 8 pontos) é do tamanho de tudo o que já se tentou com filtros.
+- **Saídas:**
+  - referência: alvos de +30% a +34%, stops de −23% a −32% (C4 de novo);
+  - H1: stops de −58% a −66% com o stop configurado em −40%.
+- **Por hora (referência):**
+
+  | Dia | 9h | 10h | 11h | 12h | 13h | 14h | 15h |
+  | --- | --- | --- | --- | --- | --- | --- | --- |
+  | 31/10 | — | — | — | −11% (16) | −7% (59) | −6% (70) | −11% (25) |
+  | 01/11 | **+14% (20)** | **+5% (42)** | −2% (50) | +2% (31) | −1% (32) | −10% (34) | — |
+
+  É a primeira manhã positiva com amostra razoável: 62 tokens entre 9h e 10h. Nas rodadas 2 e 3, as 10h foram negativas. Continua sendo só indício (A3).
+- **Divisão por métrica, com o corte do 31/10 conferido no 01/11.** Mais de 35 métricas foram divididas em tercis, com os cortes do dia 31/10 aplicados ao dia 01/11. **Nenhuma separou nos dois dias com folga.** A distribuição das métricas mudou de um dia para o outro: no dia 01/11, a maior parte dos tokens caiu no tercil de volume alto do dia 31/10. Exemplos de sinal trocado:
+  - volume de 5 min / mcap: o alto foi melhor em 31/10 (+0,8% contra −18,6%) e pior em 01/11 (−5,0% contra +12,2%);
+  - mcap e variação de 2 min: o alto foi o pior em 31/10 e o melhor em 01/11.
+- **Dev ainda segura tokens (`dev_pct > 0`): o sinal troca de lado.**
+
+  | Rodada | dev > 0 | dev = 0 |
+  | --- | --- | --- |
+  | r4 | −19,7% (41) | −3,4% (54) |
+  | r5 | −24,8% (22) | −13,4% (33) |
+  | 31/10 | −0,7% (57) | −11,3% (113) |
+  | 01/11 | +7,1% (77) | −4,0% (134) |
+
+  Nos dois dias, ter conferido com as rodadas antigas evitou um filtro que já tinha falhado.
+- **Meta de 5% na aba soon (pergunta do autor), com 367 caminhos de preço:**
+  - a ida e volta custa **3,26%**. Um alvo de 1,05x no preço rende só +1,54% líquido; para ter +5% líquido, o preço precisa chegar a ~1,085x;
+  - a chance de tocar 1,05x antes de cair 10% é de 48% (31/10) e 52% (01/11), um cara ou coroa: o preço anda 5% num trade só;
+  - no `whatif`, com alvos de 1,05x, 1,08x e 1,10x e stops de 5%, 10% e 15%, todas as combinações ficaram negativas: de −8,7% a −9,3% em 31/10 e de −2,0% a −3,3% em 01/11. Nem com 0 ms de latência ficou positivo.
+
+  Alvo pequeno aumenta a quantidade de trades, não a qualidade. Virou o C6.
+- **Registros da ADR 0029:**
+  - **DexScreener:** 0 de 381 entradas da aba soon tinham perfil pago ou boost, porque o token é novo demais. O campo só serve na aba migrated;
+  - **twitter reutilizado:** pior nos dois dias (−16,6% em 11 tokens e −38,9% em 2), mas poucos casos. Em 01/11, uma mesma conta lançou 16 tokens, com resultado de ±70% cada;
+  - **onda de narrativa** (`narrativa_*`): nenhuma faixa separou nos dois dias.
+- **Termômetro (`mercado_*`):** nenhuma faixa separou nos dois dias.
+- **Buracos do feed:** não houve trades entre 15:41 de 31/10 e 09:37 de 01/11, nem entre 14:50 e 20:49 de 01/11, e o log está vazio nesses intervalos. O bot provavelmente ficou parado. O autor decidiu não mexer na operação (sem vigia e sem retomada do estado); os buracos ficam anotados.
+- **A8 (limites do dia):** a "principal" perdeu 5,5% da banca em 31/10 e ganhou 7,8% em 01/11, contra −65,7% e +0,6% do controle. Em todos os dias medidos até aqui, o stop do dia cortou o estrago. Ainda falta separar a sorte, porque são poucos dias.
+- **A10 (cópias)** e **A5 (H1, agora com 32 tokens):** a H1 ficou negativa nos dois dias; o IC do 01/11 está inteiro abaixo de zero.
+- **O que mudou no conhecimento consolidado:**
+  - C6 novo: alvo ≤ 1,10x na aba soon perde;
+  - refutados: `dev_pct > 0` como filtro e DexScreener na aba soon;
+  - A3 ganhou a primeira manhã positiva com amostra.
+- **Decisão do autor (01/11):** ver a rodada 7.
 
 #### Nota parcial (31/10, 12:40, cerca de 2 h de dados)
 
@@ -355,6 +417,32 @@ Só a referência passou de 50 tokens. Os `maduro` têm 15 tokens, e isso ainda 
   Todos esses números vêm da mesma amostra. São só candidatos para testar com dados novos.
 - **Decisão:** manter a rodada rodando hoje sem mudanças. O autor deixou o bot rodando.
 
+### Rodada 7 — carteiras por mercado e carteiras vencedoras (a iniciar) · `data/lab.sqlite`
+
+- **Pedido do autor (01/11):** os resultados variam muito. Ele quer subir o acerto, sair rápido com 5% e diversificar em várias carteiras, uma por tipo de mercado ("quantidade não é qualidade").
+- **Decisão do autor (01/11), sobre a análise final da rodada 6:**
+  - a meta de 5% vale como **lucro líquido** e só na carteira de pool fundo, onde 5% é um movimento de verdade. A aba soon mantém o alvo de 1,3x (C6);
+  - 4 tipos de carteira lado a lado: Nascentes (soon), Recém-migrados (H1), **Estabelecidos** (nova) e **Carteiras vencedoras** (nova);
+  - carteiras vencedoras: gravar **e já filtrar**. Para respeitar o §4, a regra é fixada antes da rodada e não muda durante ela, a pontuação usa só o que aconteceu antes de cada entrada, e o controle soon grava a mesma métrica sem filtrar, como referência pareada;
+  - operação: não mexer (sem vigia e sem retomada do estado ao religar);
+  - aprovou os parâmetros propostos (ADR 0030): pool ≥ 100 SOL; janela de 2 a 24 h depois da migração; queda ≥ 8% desde a máxima de 30 min; repique ≥ 2%; stop de −5%; 60 min; carteira vencedora = ≥ 5 tokens fechados em 24 h, acerto ≥ 60%, resultado > 0 e retenção mediana ≥ 20 s; entrada com ≥ 2 vencedoras nos 60 s anteriores.
+- **Estratégias** (`config/lab.rodada7.yaml`):
+
+  | Carteira | Mercado | Entrada | Saída |
+  | --- | --- | --- | --- |
+  | `padre_soon_fast_exit` | Nascentes, controle intacto | a de hoje | −15% / 1,3x / 5 min |
+  | `padre_soon_principal` | Nascentes | + limites 10/5 + cópias | igual |
+  | `migrated_h1` | Recém-migrados, controle | a de hoje | saída da H1 |
+  | `estabelecidos` | pool ≥ 100 SOL, 2–24 h depois da migração | queda ≥ 8% desde a máxima de 30 min + repique ≥ 2% + volume de 5 min ≥ 5% do mcap | +5% líquido / −5% / 60 min, limites 10/5 |
+  | `soon_vencedoras` | Nascentes | filtro do padre + ≥ 2 carteiras vencedoras em 60 s | igual ao controle (pareado) |
+
+- **Perguntas desta rodada:**
+  1. A `estabelecidos` chega a 50 tokens? Com o IC acima de zero?
+  2. No pareado, a `soon_vencedoras` fica à frente do controle?
+  3. A soma das carteiras varia menos por dia que cada uma sozinha (`report dias`)?
+  4. Com 3 dias ou mais, a H1 passa de 30 tokens com o IC acima de zero?
+- **Resultado:** *a iniciar.*
+
 ## 6. Conhecimento consolidado
 
 ### Confirmado (repetiu com dados novos)
@@ -366,6 +454,7 @@ Só a referência passou de 50 tokens. Os `maduro` têm 15 tokens, e isso ainda 
 | C3 | Curva ≥ 80% na entrada é armadilha | rodada 2 (−15%/token) e rodada 3 (−43%/token) | `max_progress_pct: 80` desde a rodada 4 |
 | C4 | O stop realizado sai bem pior que o configurado (gap) | todas as rodadas: −15% virou −22% em média. Na rodada 4: −28,6% em 139 stops, e 3 dos 50 alvos saíram com prejuízo | considerar nas contas de expectativa: com stop real de ~−28% e alvo de ~+25%, é preciso acertar ~53%; acertamos 20–34% |
 | C5 | Entrar na aba *soon* do pump.fun com o filtro do padre perde, mesmo com a curva < 80% | referência abaixo de 80%: −4% (r2), −6% (r3), −10,4% na r4 com IC [−17,6; −3,4] e 95 tokens | não insistir em variações de entrada nessa aba sem uma mudança estrutural |
+| C6 | Alvo pequeno (≤ 1,10x) na aba *soon* perde: a ida e volta custa 3,26%, então 1,05x rende +1,5% líquido, e tocar 1,05x antes de −10% é cara ou coroa (48–52%) | rodada 6, `whatif` em 163 (31/10) e 204 (01/11) caminhos: todas as combinações de 1,05x a 1,10x negativas, mesmo com 0 ms | meta de 5% líquido só em pool fundo (rodada 7, `estabelecidos`); a aba *soon* mantém o alvo de 1,3x |
 
 ### Refutado ou sem efeito
 
@@ -382,17 +471,22 @@ Só a referência passou de 50 tokens. Os `maduro` têm 15 tokens, e isso ainda 
 | Alvo menor (1,2x) | rodada 1: pior que o 1,3x |
 | Mudar só a saída resolve | `whatif` da rodada 3: nenhuma saída fica positiva |
 | A7: a latência explica a perda da aba *soon* | rodada 5: 300 ms empatou com 1000 ms (+1,1 ponto); 0 ms ganhou 7 pontos e ficou em −6,5% (79 tokens, IC [−13,6; +0,8]) |
+| Dev ainda segura tokens (`dev_pct > 0`) | melhor em 31/10 (−0,7% contra −11,3%) e 01/11 (+7,1% contra −4,0%), mas pior na r4 (−19,7% contra −3,4%) e na r5 (−24,8% contra −13,4%): o sinal troca com o dia |
+| DexScreener (perfil pago, boosts) na aba *soon* | rodada 6: 0 de 381 entradas tinham perfil pago ou boost; o token é novo demais |
+| Cortes de métrica de um dia valem no dia seguinte | rodada 6: mais de 35 métricas, com os tercis de 31/10 aplicados em 01/11; nenhuma separou nos dois dias (volume/mcap, mcap e variação de 2 min trocaram de sinal) |
 | Usar os nossos últimos resultados como termômetro | rodadas 2 a 5: depois de uma sequência boa, o próximo trade não foi melhor (nas rodadas 2 e 3, foi pior) |
 
 ### Em aberto (indícios, sem confirmação)
 
 | # | Hipótese | Indício | Como testar |
 | --- | --- | --- | --- |
-| A3 | O resultado depende do horário e do momento do mercado | rodadas 2 e 3 opostas em sequência; só 2 horas positivas (r4 11h, +3,4%; r5 16h no 0 ms, +2,6%). Os nossos últimos resultados **não** servem de termômetro (r2 a r5) | rodada 6: `report regime` pelas faixas do `mercado_*`; rodada 7: filtro pré-registrado, com dados novos |
-| A5 | H1 (migrados: alta ≥ 25% + volume) | rodada 5: 6 tokens, −29,8%, longe dos 30 | rodada 6: `migrated_h1`, controle sem stop da carteira |
-| A8 | Limites do dia (stop 10%, alvo 5%) melhoram o resultado acumulado | simulação: cortam os dias ruins (−50% → −10%), mas a média por trade não muda | rodada 6: `padre_soon_limite_dia` e `migrated_h1_limite_dia` contra as versões sem limite, por vários dias |
-| A9 | Links sociais (twitter, site, twitter não reutilizado) separam ganhadores | ideia do autor (narrativa); ~25% dos tokens usam metadata de ferramentas de lançamento | rodada 6: dividir o resultado por `tem_twitter`, `twitter_reutilizado` e `metadata_host` |
+| A3 | O resultado depende do horário e do momento do mercado | rodadas 2 e 3 opostas em sequência; só 2 horas positivas (r4 11h, +3,4%; r5 16h no 0 ms, +2,6%). Os nossos últimos resultados **não** servem de termômetro (r2 a r5) | r6: nenhuma faixa do `mercado_*` separou nos dois dias. Primeira manhã positiva com amostra: 01/11, 9h +14% (20) e 10h +5% (42). Rodada 7: `report dias` por dia e por hora |
+| A5 | H1 (migrados: alta ≥ 25% + volume) | r5: 6 tokens, −29,8%. r6: 32 tokens, −3,4% (31/10) e −22,1% (01/11, IC [−43; −2]) | rodada 7: `migrated_h1`, controle, até passar de 30 tokens com dias diferentes |
+| A8 | Limites do dia (stop 10%, alvo 5%) melhoram o resultado acumulado | simulação: cortam os dias ruins (−50% → −10%), mas a média por trade não muda. r6: a principal fez −5,5% e +7,8% contra −65,7% e +0,6% do controle | rodada 7: continuar contando dias |
+| A9 | Links sociais (twitter, site, twitter não reutilizado) separam ganhadores | ideia do autor (narrativa); ~25% dos tokens usam metadata de ferramentas de lançamento | r6: ter twitter não separa; twitter reutilizado foi pior nos dois dias, mas são 13 tokens | continuar gravando |
 | A10 | Cópias (mesmo símbolo, mint diferente): depois de um ganho, a cópia vai bem; depois de uma perda, vai mal | depois de perda: −19,0% (r4, 19) e −31,2% (r5, 14); depois de ganho: +6,6% (r4, 9) e +4,9% (r5, 5). Achado nos mesmos dados | rodada 6: `padre_soon_principal` (2 por nome no dia, a 2ª só depois de ganho); medir as duas no controle, que entra em todas |
+| A11 | Carteiras vencedoras: entrar quando carteiras com histórico de lucro (medido no próprio feed) compram | ideia nova (01/11), estruturalmente diferente do filtro do padre (C5) | rodada 7: `soon_vencedoras` (≥ 2 vencedoras em 60 s), pareada com o controle, que grava a mesma métrica |
+| A12 | Em pool fundo (≥ 100 SOL, 2–24 h depois da migração), um alvo de 5% líquido com stop curto ganha | o custo é menor e 5% é um movimento de verdade nesse mercado (C6) | rodada 7: `estabelecidos` |
 
 ## 7. Arquivos e comandos
 
@@ -400,7 +494,7 @@ Só a referência passou de 50 tokens. Os `maduro` têm 15 tokens, e isso ainda 
 | --- | --- |
 | Estratégias ativas | `config/lab.yaml` (o comentário do topo diz a rodada) |
 | Trades da rodada atual | `data/lab.sqlite` |
-| Rodadas anteriores | `data/lab.sqlite_v1_madurovenceu` (rodada 2), `data/lab.sqlite_v2_piorrodada` (rodada 3), `data/lab.sqlite_v3_rodada4` (rodada 4), `data/lab.sqlite_v4_rodada5` (rodada 5, cortar em `opened_at < 2026-10-31`) |
+| Rodadas anteriores | `data/lab.sqlite_v1_madurovenceu` (rodada 2), `data/lab.sqlite_v2_piorrodada` (rodada 3), `data/lab.sqlite_v3_rodada4` (rodada 4), `data/lab.sqlite_v4_rodada5` (rodada 5, cortar em `opened_at < 2026-10-31`), `data/lab.sqlite_v5` (rodada 6, 31/10), `data/lab.sqlite_v6` (rodada 6, 01/11), `data/lab.sqlite_v7` (01/11 à noite, mesma config da rodada 6) |
 | Log detalhado | `data/lab.log` |
 | Relatório | `uv run python -m botsolana.lab report` |
 | Outras saídas | `uv run python -m botsolana.lab whatif [estratégia]` |
