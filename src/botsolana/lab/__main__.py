@@ -3,6 +3,7 @@
 Uso:
     uv run python -m botsolana.lab            # roda (Ctrl+C para parar)
     uv run python -m botsolana.lab report     # relatório a partir do SQLite
+    uv run python -m botsolana.lab report dias [arquivos]  # por dia e portfólio (ADR 0030)
     uv run python -m botsolana.lab whatif [estratégia]  # outras saídas nos mesmos trades
     uv run python -m botsolana.lab regime [estratégia]  # resultado por faixa do termômetro
 
@@ -29,7 +30,7 @@ from botsolana.lab.metadata import metadata_loop
 from botsolana.lab.prices import fetch_sol_usd
 from botsolana.lab.regime import regime_report
 from botsolana.lab.reload import ConfigWatcher
-from botsolana.lab.report import live_summary, sqlite_report
+from botsolana.lab.report import daily_report, live_summary, sqlite_report
 from botsolana.lab.store import LabStore
 from botsolana.lab.whatif import whatif_report
 from botsolana.providers.http import ProviderError, build_client
@@ -124,6 +125,10 @@ def main(argv: list[str]) -> int:
         return 0 if command in ("-h", "--help", "help") else 2
     config_path, data = _paths()
     config = load_lab_config(config_path)
+    if argv[1:3] == ["report", "dias"]:
+        paths = [Path(a) for a in argv[3:]] or [data / "lab.sqlite"]
+        print(daily_report(paths, config.wallet.initial_sol))
+        return 0
     if argv[1:2] == ["report"]:
         print(sqlite_report(data / "lab.sqlite", config.wallet.initial_sol))
         return 0

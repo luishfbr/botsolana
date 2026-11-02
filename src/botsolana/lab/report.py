@@ -3,19 +3,24 @@
 - `live_summary`: o que o processo mostra a cada `report.summary_seconds`.
 - `sqlite_report`: `python -m botsolana.lab report`, só leitura, funciona com o bot
   rodando ou parado.
+- `daily_report`: `python -m botsolana.lab report dias [arquivo]`, o resultado por dia
+  de Brasília de cada carteira e do portfólio (a soma de todas), para medir se
+  diversificar reduz a variação (ADR 0030).
 """
 
 from __future__ import annotations
 
 import sqlite3
 from collections import defaultdict
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
+from statistics import pstdev
 
 from botsolana.core.clock import BRASILIA
 from botsolana.lab.chain.ws import LogsFeed
 from botsolana.lab.engine import LabEngine
+from botsolana.lab.regime import MIN_GROUP, summarize
 
 HUNDRED = Decimal(100)
 ZERO = Decimal(0)
@@ -73,6 +78,7 @@ def _market_line(engine: LabEngine, now: datetime) -> str:
         f" · {get('mercado_migracoes_min', '.2f')} migrações/min"
         f" · {get('mercado_volume_sol_min', '.0f')} SOL/min na curva"
         f" · {get('mercado_pct_chegam_mcap', '.1f')}% chegam a $9k{ref}"
+        f"\n   livro: {len(engine.ledger.smart)} carteiras · {engine.deep_pools} pools fundos"
     )
 
 
@@ -115,4 +121,95 @@ def sqlite_report(path: Path, initial_sol: Decimal, last: int = 15) -> str:
             f"  {when:%d/%m %H:%M}  {strategy[:22]:<22} {(symbol or mint[:6])[:12]:<12}"
             f" {reason:<16} {result:+.4f} SOL ({_pct(result, Decimal(cost))})"
         )
+    return "\n".join(lines)
+
+
+def _day(moment: str) -> date:
+    return datetime.fromisoformat(moment).astimezone(BRASILIA).date()
+
+
+def daily_report(paths: list[Path], initial_sol: Decimal) -> str:
+    """Resultado por dia (abertura do trade, horário de Brasília) e o do portfólio.
+
+    Aceita vários bancos (ex.: um por dia da mesma rodada); as estratégias de mesmo nome
+    são somadas.
+    """
+    missing = [str(p) for p in paths if not p.exists()]
+    if missing:
+        return f"Nenhum dado ainda em {', '.join(missing)}."
+    rows: list[tuple[str, str, str, str, str]] = []
+    for path in paths:
+        db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        try:
+            rows += db.execute(
+                "SELECT strategy, mint, opened_at, cost_sol, proceeds_sol FROM positions"
+                " WHERE closed_at IS NOT NULL ORDER BY id"
+            ).fetchall()
+        finally:
+            db.close()
+    if not rows:
+        return "Nenhum trade fechado."
+    # (estratégia, dia) -> token -> resultados %; e o P&L em SOL do dia.
+    tokens: dict[tuple[str, date], dict[str, list[Decimal]]] = defaultdict(
+        lambda: defaultdict(list)
+    )
+    pnl: dict[tuple[str, date], Decimal] = defaultdict(Decimal)
+    for strategy, mint, opened, cost, proceeds in rows:
+        key = (strategy, _day(opened))
+        tokens[key][mint].append((Decimal(proceeds) / Decimal(cost) - 1) * HUNDRED)
+        pnl[key] += Decimal(proceeds) - Decimal(cost)
+    strategies = sorted({s for s, _ in tokens})
+    days = sorted({d for _, d in tokens})
+
+    lines = [
+        "Por dia de Brasília (abertura do trade). Média por token, IC 95% por bootstrap.",
+        f"Banca = P&L do dia sobre {initial_sol} SOL.",
+        "",
+        f"{'estratégia':<24}{'dia':>7}{'tokens':>8}{'acerto':>8}{'média':>9}"
+        f"{'IC 95%':>18}{'banca':>9}",
+    ]
+    daily: dict[str, list[Decimal]] = {}
+    for strategy in strategies:
+        daily[strategy] = []
+        for day in days:
+            per_token = tokens.get((strategy, day))
+            change = pnl.get((strategy, day), ZERO) / initial_sol * HUNDRED
+            daily[strategy].append(change)
+            if not per_token:
+                continue
+            means = [sum(v, ZERO) / len(v) for v in per_token.values()]
+            wins = sum(1 for m in means if m > 0)
+            interval = "—"
+            if len(means) >= MIN_GROUP:
+                s = summarize(means)
+                interval = f"[{s.low:+.1f}; {s.high:+.1f}]"
+            mean = sum(means, ZERO) / len(means)
+            hit = wins * 100 / len(means)
+            lines.append(
+                f"{strategy[:24]:<24}{f'{day:%d/%m}':>7}{len(means):>8}{hit:>7.0f}%"
+                f"{mean:>+8.1f}%{interval:>18}{change:>+8.1f}%"
+            )
+    portfolio = [
+        sum((daily[s][i] for s in strategies), ZERO) / len(strategies) for i in range(len(days))
+    ]
+    lines += [
+        "",
+        f"Portfólio: as {len(strategies)} carteiras juntas, banca de"
+        f" {initial_sol * len(strategies)} SOL.",
+        f"{'':<24}"
+        + "".join(f"{day:%d/%m}".rjust(9) for day in days)
+        + f"{'pior dia':>10}{'desvio':>9}",
+    ]
+    for label, series in [*((s, daily[s]) for s in strategies), ("PORTFÓLIO", portfolio)]:
+        spread = Decimal(str(pstdev(float(v) for v in series))) if len(series) > 1 else ZERO
+        lines.append(
+            f"{label[:24]:<24}"
+            + "".join(f"{v:>+8.1f}%" for v in series)
+            + f"{min(series):>+9.1f}%{spread:>8.1f}%"
+        )
+    lines.append("")
+    lines.append(
+        "Desvio = desvio padrão da banca por dia. Diversificar ajuda se o do portfólio"
+        " fica abaixo do de cada carteira sem piorar a média."
+    )
     return "\n".join(lines)
