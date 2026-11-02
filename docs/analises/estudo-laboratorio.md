@@ -450,6 +450,7 @@ Só a referência passou de 50 tokens. Os `maduro` têm 15 tokens, e isso ainda 
   | > ~1.400 | 1,137% |
 
   A ida e volta no pool custa ~3,2%, quase o mesmo que na curva. Para +5% líquido, o preço precisa chegar a ~1,085x. O motor não muda, porque o alvo líquido usa a taxa real de cada evento. O que muda é a premissa: a hipótese A12 passa a depender só de o preço oscilar menos por trade num pool fundo, e não de um custo menor.
+  - **Decisão do autor (01/11):** a correção fica só neste diário, sem um ADR 0031. O ADR 0030 segue como foi aceito.
 - **Ferramentas novas:**
   - `report dias [arquivos]`: resultado por dia e de portfólio;
   - o `whatif` usa a taxa de cada trade e testa alvos líquidos de 3%, 5% e 8%. Calibração com os dados de 01/11: +2,0% estimado contra +0,8% real (o `whatif` é ~1 ponto otimista).
