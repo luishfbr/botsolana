@@ -7,11 +7,13 @@ Funções puras: o motor junta token, posição e relógio e pergunta aqui o que
   Aba soon: token na curva. Aba migrated: token no pool do PumpSwap, visto desde a
   criação (sem isso holders, top 10 e dev ficam incompletos).
 - Saída, na ordem: sem trades, corte de perda (ou stop na entrada depois da parcial),
-  alvo (parcial ou total) e tempo.
+  alvo (parcial ou total; no preço ou líquido) e tempo.
+- Carteiras vencedoras (ADR 0030): o filtro roda por último, porque consulta o livro.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -68,8 +70,13 @@ def entry_blockers(
     now: datetime,
     sol_usd: Decimal | None,
     tab: Tab = "soon",
+    smart_wallets: Callable[[], int] | None = None,
 ) -> list[str]:
-    """Motivos que impedem a entrada neste token. Para no primeiro bloco que falhar."""
+    """Motivos que impedem a entrada neste token. Para no primeiro bloco que falhar.
+
+    `smart_wallets`: quantas carteiras vencedoras compraram o token na janela. Só é
+    chamado se os outros filtros passaram.
+    """
     if not token.seen_from_creation:
         return ["token não visto desde a criação"]
     phase = Phase.CURVE if tab == "soon" else Phase.POOL
@@ -108,6 +115,22 @@ def entry_blockers(
         _below("queda_do_pico_pct", token.drawdown_pct, filters.min_drawdown_from_peak_pct),
         _above("queda_do_pico_pct", token.drawdown_pct, filters.max_drawdown_from_peak_pct),
     ]
+    if filters.min_drawdown_from_high_pct is not None:
+        cheap.append(
+            _below(
+                "queda_da_maxima_pct",
+                token.drawdown_from_high_pct(now, filters.high_window_minutes),
+                filters.min_drawdown_from_high_pct,
+            )
+        )
+    if filters.min_rebound_pct is not None:
+        cheap.append(
+            _below(
+                "repique_pct",
+                token.rebound_pct(now, filters.rebound_window_minutes),
+                filters.min_rebound_pct,
+            )
+        )
     blockers = [b for b in cheap if b]
     if blockers:
         return blockers
@@ -145,6 +168,11 @@ def entry_blockers(
         dev = _above("dev_pct", token.dev_pct(), filters.max_dev_pct)
         if dev:
             blockers.append(dev)
+    if filters.min_smart_wallets is not None and not blockers:
+        count = smart_wallets() if smart_wallets is not None else None
+        smart = _below("vencedoras_compraram", count, filters.min_smart_wallets)
+        if smart:
+            blockers.append(smart)
     return blockers
 
 
@@ -176,6 +204,9 @@ def entry_snapshot(token: TokenState, now: datetime, sol_usd: Decimal | None) ->
         "volume_5min_pct_mcap": volume_5m * HUNDRED / mcap if mcap else None,
         "pool_sol": token.pool_sol,
         "min_desde_migracao": token.minutes_since_migration(now),
+        # Barras do pool (ADR 0030); ausentes na curva.
+        "queda_da_maxima_30min_pct": token.drawdown_from_high_pct(now, 30),
+        "repique_5min_pct": token.rebound_pct(now, 5),
     }
     return {
         k: (f"{v:.4f}" if isinstance(v, Decimal) else str(v))
@@ -191,8 +222,13 @@ def exit_decision(
     held: timedelta,
     since_last_trade: timedelta,
     partial_done: bool,
+    net_pnl_pct: Decimal | None = None,
 ) -> ExitDecision | None:
-    """`multiple`: preço à vista / preço efetivo de entrada."""
+    """`multiple`: preço à vista / preço efetivo de entrada.
+
+    `net_pnl_pct`: resultado da posição se tudo fosse vendido agora, depois de taxas e
+    custos. Só usado com `take_profit_net_pct`.
+    """
     if _minutes(since_last_trade) >= rules.stale_exit_minutes:
         return ExitDecision(ExitReason.STALE, ONE)
     if partial_done and rules.breakeven_after_partial:
@@ -200,7 +236,12 @@ def exit_decision(
             return ExitDecision(ExitReason.BREAKEVEN, ONE)
     elif multiple <= ONE - rules.stop_loss_pct / HUNDRED:
         return ExitDecision(ExitReason.STOP_LOSS, ONE)
-    if not partial_done and multiple >= rules.take_profit_multiple:
+    net_hit = (
+        rules.take_profit_net_pct is not None
+        and net_pnl_pct is not None
+        and net_pnl_pct >= rules.take_profit_net_pct
+    )
+    if not partial_done and (multiple >= rules.take_profit_multiple or net_hit):
         return ExitDecision(ExitReason.TAKE_PROFIT, rules.take_profit_sell_fraction)
     if _minutes(held) >= rules.max_holding_minutes:
         return ExitDecision(ExitReason.TIME, ONE)

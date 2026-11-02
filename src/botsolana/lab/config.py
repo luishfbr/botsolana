@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 
 from botsolana.core.config import ConfigError, CostsConfig, _require_https
 from botsolana.core.money import StrictDecimal
+from botsolana.lab.smartmoney import SmartMoneyConfig
 
 Launchpad = Literal["pumpfun"]  # LaunchLab/bonk e Meteora DBC (jup, bags) vêm depois
 
@@ -74,6 +75,14 @@ class TrackingConfig(_Frozen):
     market_reached_usd: StrictDecimal = Decimal(9000)
     # Onda de narrativa: tokens de nome igual ou parecido criados antes da entrada (ADR 0029).
     narrative_window_minutes: int = Field(default=30, ge=1, le=240)
+    # Pools fundos (ADR 0030): o pool migrado que chega a `deep_pool_min_sol` continua
+    # acompanhado até `deep_pool_watch_hours` depois da migração (ou até ficar
+    # `stale_minutes` sem trades), no máximo `deep_pool_max` ao mesmo tempo.
+    deep_pool_min_sol: StrictDecimal | None = None  # ausente = só a janela da aba migrated
+    deep_pool_watch_hours: int = Field(default=24, ge=1, le=72)
+    deep_pool_max: int = Field(default=150, ge=1, le=1000)
+    # Carteiras vencedoras (ADR 0030): sempre gravadas em cada entrada.
+    smart_money: SmartMoneyConfig = SmartMoneyConfig()
 
 
 class ExecutionConfig(_Frozen):
@@ -128,10 +137,23 @@ class EntryFilters(_Frozen):
     # token que já desabou.
     min_drawdown_from_peak_pct: StrictDecimal | None = None
     max_drawdown_from_peak_pct: StrictDecimal | None = None
+    # Pools fundos (ADR 0030), pelas barras de 1 minuto do pool: queda desde a máxima
+    # das últimas `high_window_minutes` e repique sobre a mínima dos últimos
+    # `rebound_window_minutes` (não compra a faca caindo).
+    min_drawdown_from_high_pct: StrictDecimal | None = None
+    high_window_minutes: int = Field(default=30, ge=1, le=60)
+    min_rebound_pct: StrictDecimal | None = None
+    rebound_window_minutes: int = Field(default=5, ge=1, le=60)
+    # Carteiras vencedoras que compraram o token na janela de `tracking.smart_money`.
+    min_smart_wallets: int | None = Field(default=None, ge=1)
 
 
 class ExitRules(_Frozen):
-    """Saídas, nesta ordem: sem trades, corte de perda (ou stop na entrada), alvo, tempo."""
+    """Saídas, nesta ordem: sem trades, corte de perda (ou stop na entrada), alvo, tempo.
+
+    Alvo: `take_profit_multiple` no preço ou, se houver, `take_profit_net_pct`: vender
+    tudo agora renderia esse % depois de taxas e custos (ADR 0030). O que vier primeiro.
+    """
 
     stop_loss_pct: StrictDecimal
     take_profit_multiple: StrictDecimal
@@ -139,6 +161,7 @@ class ExitRules(_Frozen):
     breakeven_after_partial: bool = True  # depois da parcial, o resto sai no preço de entrada
     max_holding_minutes: StrictDecimal
     stale_exit_minutes: StrictDecimal  # sem nenhum trade no token nesse tempo: vende
+    take_profit_net_pct: StrictDecimal | None = Field(default=None, gt=0)
 
     @model_validator(mode="after")
     def _ranges(self) -> Self:

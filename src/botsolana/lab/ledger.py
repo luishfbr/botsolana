@@ -34,12 +34,15 @@ from botsolana.lab.chain.pumpfun import (
 )
 from botsolana.lab.config import TrackingConfig
 from botsolana.lab.narrative import NarrativeTracker
+from botsolana.lab.smartmoney import WalletBook
 
 HUNDRED = Decimal(100)
 TOP_HOLDERS = 10
 # Termômetro: tokens criados entre 30 e 5 min atrás entram no "% que chegam a $9k".
 REACHED_MIN_AGE = timedelta(minutes=5)
 REACHED_MAX_AGE = timedelta(minutes=30)
+# Barras de 1 minuto do pool (ADR 0030): máxima e mínima das últimas `MAX_BARS` minutos.
+MAX_BARS = 60
 
 
 class Phase(StrEnum):
@@ -54,6 +57,13 @@ class PricePoint:
     price: Decimal  # SOL por token
     is_buy: bool
     lamports: int = 0  # volume do trade
+
+
+@dataclass(slots=True)
+class Bar:
+    minute: int  # minutos desde a época (UTC)
+    high: Decimal
+    low: Decimal
 
 
 @dataclass(slots=True)
@@ -81,6 +91,7 @@ class TokenState:
     balances: dict[str, int] = field(default_factory=dict)
     history: deque[PricePoint] = field(default_factory=deque)
     peak_price: Decimal | None = None  # maior preço visto desde que o token é acompanhado
+    bars: deque[Bar] = field(default_factory=lambda: deque(maxlen=MAX_BARS))  # só no pool
 
     # ---------------------------------------------------------------- métricas
 
@@ -129,6 +140,26 @@ class TokenState:
         if self.migrated_at is None:
             return None
         return Decimal(int((now - self.migrated_at).total_seconds())) / 60
+
+    def _bars_since(self, now: datetime, minutes: int) -> list[Bar]:
+        first = int(now.timestamp()) // 60 - minutes + 1
+        return [bar for bar in self.bars if bar.minute >= first]
+
+    def drawdown_from_high_pct(self, now: datetime, minutes: int) -> Decimal | None:
+        """Queda do preço atual desde a máxima dos últimos `minutes` (barras do pool)."""
+        bars, price = self._bars_since(now, minutes), self.price
+        if not bars or price is None:
+            return None
+        high = max(bar.high for bar in bars)
+        return max((high - price) * HUNDRED / high, Decimal(0)) if high > 0 else None
+
+    def rebound_pct(self, now: datetime, minutes: int) -> Decimal | None:
+        """Alta do preço atual sobre a mínima dos últimos `minutes` (barras do pool)."""
+        bars, price = self._bars_since(now, minutes), self.price
+        if not bars or price is None:
+            return None
+        low = min(bar.low for bar in bars)
+        return (price / low - 1) * HUNDRED if low > 0 else None
 
     def window_volume_sol(self, now: datetime, seconds: int) -> Decimal:
         start = now - timedelta(seconds=seconds)
@@ -200,10 +231,13 @@ class Ledger:
         self._volume: deque[tuple[datetime, int]] = deque()
         self._new_tokens: dict[str, tuple[datetime, Decimal]] = {}  # mint -> criação, pico
         self.narrative = NarrativeTracker(timedelta(minutes=config.narrative_window_minutes))
+        # Carteiras vencedoras (ADR 0030): só os tokens vistos desde a criação.
+        self.smart = WalletBook(config.smart_money)
 
     def reconfigure(self, config: TrackingConfig) -> None:
         self._config = config
         self.narrative.window = timedelta(minutes=config.narrative_window_minutes)
+        self.smart.config = config.smart_money
 
     def apply(self, event: Event, now: datetime) -> TokenState | None:
         """Aplica um evento; devolve o token afetado (ou `None` se ignorado)."""
@@ -288,6 +322,15 @@ class Ledger:
         token.balances[event.user] = token.balances.get(event.user, 0) + delta
         token.last_trade_at = now
         self._record(token, now, is_buy=event.is_buy, lamports=event.sol_amount)
+        if token.seen_from_creation:
+            self.smart.on_trade(
+                mint=token.mint,
+                wallet=event.user,
+                is_buy=event.is_buy,
+                lamports=event.sol_amount,
+                tokens=event.token_amount,
+                at=now,
+            )
         return token
 
     def add_pool(self, pool: str, mint: str) -> None:
@@ -316,6 +359,15 @@ class Ledger:
         token.balances[event.user] = token.balances.get(event.user, 0) + delta
         token.last_trade_at = now
         self._record(token, now, is_buy=event.is_buy, lamports=event.quote_amount)
+        if token.seen_from_creation:
+            self.smart.on_trade(
+                mint=mint,
+                wallet=event.user,
+                is_buy=event.is_buy,
+                lamports=event.quote_amount,
+                tokens=event.base_amount,
+                at=now,
+            )
         return token
 
     def _record(self, token: TokenState, now: datetime, *, is_buy: bool, lamports: int = 0) -> None:
@@ -328,6 +380,13 @@ class Ledger:
         if new is not None and token.market_cap_sol is not None and token.market_cap_sol > new[1]:
             self._new_tokens[token.mint] = (new[0], token.market_cap_sol)
         token.history.append(PricePoint(now, price, is_buy, lamports))
+        if token.phase is Phase.POOL:
+            minute = int(now.timestamp()) // 60
+            last = token.bars[-1] if token.bars else None
+            if last is not None and last.minute == minute:
+                last.high, last.low = max(last.high, price), min(last.low, price)
+            else:
+                token.bars.append(Bar(minute, price, price))
         horizon = now - timedelta(minutes=self._config.history_minutes)
         # Mantém um ponto antes do horizonte como base da variação.
         while len(token.history) > 1 and token.history[1].at < horizon:
@@ -373,6 +432,7 @@ class Ledger:
         ]
         for mint in gone:
             token = self.tokens.pop(mint)
+            self.smart.drop_mint(mint, token.price, now)
             if token.pool:
                 self._pools.pop(token.pool, None)
         if len(self._ignored) > 100_000:

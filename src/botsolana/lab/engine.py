@@ -9,7 +9,9 @@ A cada evento de um token:
    migrated em trades no pool.
 
 Aba migrated: quando um token visto desde a criação migra, o pool dele é assinado e
-acompanhado por `tracking.migrated_watch_minutes`, mesmo sem posição.
+acompanhado por `tracking.migrated_watch_minutes`, mesmo sem posição. O pool que chega
+a `tracking.deep_pool_min_sol` nessa janela vira "pool fundo" e continua acompanhado até
+`tracking.deep_pool_watch_hours` depois da migração (ADR 0030).
 
 O `tick` (1 s) cobre o que não depende de evento: ordens vencidas sem trade novo,
 saída por tempo ou por falta de trades, limpeza da memória e assinatura dos pools.
@@ -101,6 +103,7 @@ class LabEngine:
         self._unsubscribe: set[str] = set()
         self._paths: dict[int, PricePath] = {}  # por id da posição
         self._migrated: dict[str, datetime] = {}  # mint -> migração (aba migrated)
+        self._deep: set[str] = set()  # pools fundos, acompanhados por mais tempo (ADR 0030)
         self._recent: dict[str, deque[Decimal]] = {}  # estratégia -> P&L % dos últimos
         # Metadata (links sociais): pedidos para o `metadata_loop` e respostas já vindas.
         self._metadata_wanted: dict[str, str] = {}  # mint -> uri
@@ -172,6 +175,7 @@ class LabEngine:
         if isinstance(event, CurveTrade):
             self._check_entries(token, now, "soon")
         elif isinstance(event, PoolTrade) and token.mint in self._migrated:
+            self._mark_deep(token, now)
             self._check_entries(token, now, "migrated")
 
     # ---------------------------------------------------------------- entradas
@@ -203,7 +207,14 @@ class LabEngine:
                 )
             ):
                 continue
-            if entry_blockers(token, strategy.entry, now, self.sol_usd, tab):
+            if entry_blockers(
+                token,
+                strategy.entry,
+                now,
+                self.sol_usd,
+                tab,
+                smart_wallets=lambda: self.ledger.smart.winners_bought(token.mint, now),
+            ):
                 continue
             self._place_buy(name, strategy, token, now, phase)
 
@@ -227,6 +238,7 @@ class LabEngine:
             entry_snapshot(token, now, self.sol_usd)
             | self.market_snapshot(now)
             | self.ledger.narrative.snapshot(token.mint, token.symbol, token.name, now)
+            | self.ledger.smart.snapshot(token.mint, now)
         )
         self._orders[(name, token.mint)] = Order(
             strategy=name,
@@ -258,12 +270,14 @@ class LabEngine:
         # Durante a migração não há trades: a falta de trades não é sinal de saída.
         last = token.last_trade_at or position.opened_at
         since_last = timedelta(0) if token.phase is Phase.MIGRATING else now - last
+        net = self.net_pnl_pct(position) if position.rules.take_profit_net_pct else None
         decision = exit_decision(
             rules=position.rules,
             multiple=price / position.entry_price,
             held=now - position.opened_at,
             since_last_trade=since_last,
             partial_done=position.partial_done,
+            net_pnl_pct=net,
         )
         if decision is None:
             return
@@ -551,7 +565,10 @@ class LabEngine:
                 self._check_exit(position, token, now)
         watch = timedelta(minutes=self.config.tracking.migrated_watch_minutes)
         for mint in [m for m, at in self._migrated.items() if now - at > watch]:
+            if self._keep_deep(mint, now):
+                continue
             del self._migrated[mint]
+            self._deep.discard(mint)
             self._release(mint)
         for position_id in [i for i, p in self._paths.items() if p.done(now)]:
             path = self._paths.pop(position_id)
@@ -568,7 +585,48 @@ class LabEngine:
         self._subscribe, self._unsubscribe = set(), set()
         return subscribe, unsubscribe
 
+    # ---------------------------------------------------------------- pools fundos
+
+    @property
+    def deep_pools(self) -> int:
+        return len(self._deep)
+
+    def _mark_deep(self, token: TokenState, now: datetime) -> None:
+        """Na janela da aba migrated, o pool que chega ao mínimo vira pool fundo."""
+        tracking = self.config.tracking
+        if tracking.deep_pool_min_sol is None or token.mint in self._deep:
+            return
+        pool_sol = token.pool_sol
+        if pool_sol is None or pool_sol < tracking.deep_pool_min_sol:
+            return
+        migrated_at = self._migrated.get(token.mint)
+        window = timedelta(minutes=tracking.migrated_watch_minutes)
+        if migrated_at is None or now - migrated_at > window:
+            return
+        if len(self._deep) >= tracking.deep_pool_max:
+            return
+        self._deep.add(token.mint)
+        log.info("lab_deep_pool", mint=token.mint, pool_sol=f"{pool_sol:.2f}")
+
+    def _keep_deep(self, mint: str, now: datetime) -> bool:
+        """Pool fundo: segue acompanhado até o fim da janela longa, se ainda negocia."""
+        if mint not in self._deep:
+            return False
+        tracking = self.config.tracking
+        token = self.ledger.tokens.get(mint)
+        migrated_at = self._migrated[mint]
+        if token is None or now - migrated_at > timedelta(hours=tracking.deep_pool_watch_hours):
+            return False
+        last = token.last_trade_at or migrated_at
+        return now - last <= timedelta(minutes=tracking.stale_minutes)
+
     # ---------------------------------------------------------------- resumo
+
+    def net_pnl_pct(self, position: Position) -> Decimal:
+        """Resultado % se a posição fosse vendida inteira agora, com taxas e custos."""
+        value = self.mark_value(position)
+        costs = total_sol(sell_costs(value, self.config.execution.costs, closes_account=True))
+        return (position.proceeds_sol + value - costs) / position.cost_sol * HUNDRED - HUNDRED
 
     def mark_value(self, position: Position) -> Decimal:
         """Quanto a posição renderia vendida agora (sem custos)."""
