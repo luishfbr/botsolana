@@ -27,6 +27,7 @@ GENERATED = (
     "db_collector_password",
     "db_dashboard_password",
     "db_screener_password",
+    "db_paper_password",
 )
 
 

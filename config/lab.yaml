@@ -1,0 +1,181 @@
+# Laboratório de paper trading rápido (ADR 0025).
+#
+# - Só simulação: nenhuma carteira, chave ou dinheiro real.
+# - Este arquivo é RELIDO com o bot rodando (a cada ~5 s). Salve e veja no terminal
+#   "config recarregada". Se tiver erro, o bot avisa e continua com a versão anterior.
+# - Estratégia nova: ganha a sua própria carteira fictícia de `wallet.initial_sol`.
+#   Para pausar uma estratégia, use `enabled: false`; as posições abertas continuam
+#   saindo pelas regras com que entraram.
+# - Valores monetários e percentuais entre aspas (lidos como Decimal exato).
+# - Filtro de entrada ausente = não aplicado.
+
+schema_version: 1
+
+feed:
+  rpc_ws_url: "wss://api.mainnet-beta.solana.com"   # RPC pública, sem chave
+  commitment: "processed"          # Mais rápido; teste de 30/10: atraso mediano de ~1 s
+  reconnect_initial_seconds: 1
+  reconnect_max_seconds: 30
+  ping_interval_seconds: 20
+  dedup_signatures: 50000          # A mesma transação chega mais de uma vez
+
+sol_usd:
+  binance_url: "https://api.binance.com/api/v3/ticker/price?symbol=SOLUSDT"
+  coingecko_url: "https://api.coingecko.com/api/v3/simple/price?ids=solana&vs_currencies=usd"
+  cache_seconds: 30
+  timeout_seconds: 10
+
+tracking:
+  max_token_age_minutes: 180       # Token sem posição sai da memória depois de 3 h (cobre quem migra tarde)
+  stale_minutes: 10                # ...ou depois de 10 min sem nenhum trade
+  history_minutes: 10              # Histórico de preço guardado por token
+  path_minutes: 10                 # Caminho do preço gravado depois de cada entrada (whatif)
+  migrated_watch_minutes: 120      # Aba migrated: pool acompanhado por 2 h após a migração (como o screener)
+  market_window_minutes: 10        # Termômetro de mercado: taxas por minuto nesta janela (ADR 0027)
+  market_reference_strategy: padre_soon_fast_exit   # Últimos 20 trades dela entram no termômetro
+  market_reached_usd: "9000"       # % dos tokens de 5 a 30 min que chegaram a este mcap
+  narrative_window_minutes: 30     # Onda de narrativa: nomes iguais/parecidos criados antes (ADR 0029)
+  # Pools fundos (ADR 0030): o pool que chega a 100 SOL na janela da aba migrated segue
+  # acompanhado até 24 h depois da migração (ou até 10 min sem trades), até 150 ao mesmo tempo.
+  deep_pool_min_sol: "100"
+  deep_pool_watch_hours: 24
+  deep_pool_max: 150
+  # Carteiras vencedoras (ADR 0030). Regra FIXADA antes da rodada 7: não mudar durante ela.
+  smart_money:
+    window_hours: 24               # só os fechamentos das últimas 24 h
+    min_closed_tokens: 5
+    min_hit_pct: "60"
+    min_median_hold_seconds: 20    # exclui bots de snipe (não dá para copiar com 1 s de atraso)
+    close_sold_fraction: "0.9"     # o token fecha para a carteira quando ela vendeu 90%
+    buys_window_seconds: 60        # "vencedoras_compraram" conta os últimos 60 s
+    max_wallets: 200000
+    history_per_wallet: 100
+
+execution:
+  delay_ms: 1000                   # Latência simulada entre decidir e executar
+  costs:                           # Por lado, como no ADR 0022 (a taxa da curva vem do evento)
+    network_fee_lamports: 5000
+    signatures_per_tx: 1
+    priority_fee_sol: "0.0001"
+    token_account_rent_sol: "0.00203928"
+    slippage_penalty_pct: "1.0"
+
+wallet:                            # Uma carteira destas por estratégia (decisão do autor, 30/10)
+  initial_sol: "5"
+  trade_size_sol: "0.25"
+  max_open_positions: 5
+  stop_below_sol: "2.5"            # Patrimônio abaixo disso: a estratégia para de entrar
+
+report:
+  summary_seconds: 30              # Resumo no terminal
+
+metadata:                          # Links sociais do token, só registro (ADR 0027)
+  gateways:                        # Só o CID sai da URI do token; a busca vai sempre para cá
+    - "https://pump.mypinata.cloud/ipfs/"   # 30/10: ~0,5 s (ipfs.io e dweb.link recusam com 429)
+    - "https://ipfs.filebase.io/ipfs/"
+  timeout_seconds: 5
+  per_minute: 60
+  max_bytes: 65536
+
+dexscreener:                       # Perfil pago e boosts do token, só registro (ADR 0029)
+  base_url: "https://api.dexscreener.com"
+  timeout_seconds: 5
+  per_minute: 60                   # Limite publicado do endpoint de pedidos: 60/min
+
+# Rodada 7 (decisão do autor em 01/11, ADR 0030; plano no diário):
+# carteiras por mercado e carteiras vencedoras.
+# - Nascentes (aba soon): o controle e a "principal" da rodada 6, sem mudanças.
+# - Recém-migrados: o controle da H1, sem mudanças. A migrated_h1_principal sai.
+# - Estabelecidos (nova): pool fundo de 2 a 24 h depois da migração, entrada num recuo
+#   com repique, saída com 5% LÍQUIDO (a meta do autor) ou stop de -5% no preço.
+# - Vencedoras (nova): o filtro do padre + >= 2 carteiras vencedoras nos 60 s anteriores.
+#   Mesma saída do controle, para a comparação pareada. O controle grava a mesma
+#   métrica (vencedoras_compraram) sem filtrar.
+# - Ao religar, o livro de carteiras começa vazio: as primeiras horas são de aquecimento
+#   (ver `livro_minutos` e `carteiras_no_livro` em cada entrada).
+strategies:
+  # Controle da aba soon: o filtro do padre, com curva < 80% e 1 s de latência.
+  padre_soon_fast_exit:
+    launchpads: [pumpfun]
+    stop_below_sol: "0"              # Controle: nunca para
+    entry: &padre_soon
+      min_volume_usd: "5000"
+      min_market_cap_usd: "9000"
+      min_holders: 5
+      min_fees_sol: "0.05"
+      max_progress_pct: "80"         # C3: curva >= 80% é armadilha
+      max_age_minutes: "18"
+    exit: &saida_rapida
+      stop_loss_pct: "15"
+      take_profit_multiple: "1.3"    # C6: alvo <= 1,10x na aba soon perde
+      take_profit_sell_fraction: "1"
+      max_holding_minutes: "5"
+      stale_exit_minutes: "2"
+
+  # A referência com as regras do autor: limites do dia e cópias (A8, A10).
+  padre_soon_principal:
+    launchpads: [pumpfun]
+    daily_stop_loss_pct: "10"
+    daily_take_profit_pct: "5"
+    max_entries_per_name: 2
+    name_reentry_after: win
+    entry: *padre_soon
+    exit: *saida_rapida
+
+  # A11: o mesmo filtro + carteiras vencedoras. Pareada com o controle.
+  soon_vencedoras:
+    launchpads: [pumpfun]
+    stop_below_sol: "0"              # Mede como o controle: nunca para
+    entry:
+      <<: *padre_soon
+      min_smart_wallets: 2
+    exit: *saida_rapida
+
+  # Controle da H1 (aba migrated), sem mudanças desde a rodada 6.
+  migrated_h1:
+    tab: migrated
+    launchpads: [pumpfun]
+    stop_below_sol: "0"              # Controle: precisa chegar a 30 tokens
+    entry:
+      min_market_cap_sol: "30"
+      min_pool_sol: "10"
+      max_top10_pct: "30"
+      max_dev_pct: "5"
+      min_minutes_since_migration: "1"
+      max_minutes_since_migration: "120"
+      window_seconds: 300
+      min_price_change_pct: "25"
+      min_window_volume_pct_of_mcap: "10"
+    exit:
+      stop_loss_pct: "40"
+      take_profit_multiple: "1.3"
+      take_profit_sell_fraction: "0.5"
+      breakeven_after_partial: true
+      max_holding_minutes: "30"
+      stale_exit_minutes: "10"
+
+  # A12: pool fundo de 2 a 24 h, entrada num recuo com repique, 5% líquido.
+  # Taxa do pool medida em 31/10 e 01/11: ~1,19% por lado (não 0,3%). A ida e volta
+  # custa ~3,2%, então 5% líquido pede ~1,085x no preço.
+  estabelecidos:
+    tab: migrated
+    launchpads: [pumpfun]
+    daily_stop_loss_pct: "10"
+    daily_take_profit_pct: "5"
+    entry:
+      min_pool_sol: "100"
+      min_minutes_since_migration: "120"
+      max_minutes_since_migration: "1440"
+      min_drawdown_from_high_pct: "8"    # 8% abaixo da máxima de 30 min
+      high_window_minutes: 30
+      min_rebound_pct: "2"               # 2% acima da mínima de 5 min
+      rebound_window_minutes: 5
+      window_seconds: 300
+      min_window_volume_pct_of_mcap: "5" # volume de 5 min >= 5% do mcap
+    exit:
+      stop_loss_pct: "5"                 # no preço: realizado ~-8% com os custos, mais o gap
+      take_profit_net_pct: "5"           # a meta do autor, depois de taxas e custos
+      take_profit_multiple: "1.5"        # só de segurança: o líquido de 5% vem antes
+      take_profit_sell_fraction: "1"
+      max_holding_minutes: "60"
+      stale_exit_minutes: "10"

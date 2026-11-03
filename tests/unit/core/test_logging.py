@@ -1,3 +1,4 @@
+import io
 import json
 import logging
 
@@ -42,3 +43,11 @@ def test_http_client_request_logs_are_silenced(capsys: pytest.CaptureFixture[str
     logging.getLogger("httpx").info("HTTP Request: POST https://x.test/?api-key=secret")
     logging.getLogger("httpcore").debug("send_request_headers secret")
     assert "secret" not in capsys.readouterr().out
+
+
+def test_logs_can_go_to_another_stream(capsys: pytest.CaptureFixture[str]) -> None:
+    out = io.StringIO()
+    configure_logging(service="lab", cache=False, stream=out)
+    get_logger("t").info("lab_buy", mint="x")
+    assert json.loads(out.getvalue().strip())["msg"] == "lab_buy"
+    assert capsys.readouterr().out == ""

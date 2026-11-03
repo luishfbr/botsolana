@@ -203,3 +203,24 @@ class WalletHistorySource(Protocol):
     async def wallet_transaction(
         self, signature: str, wallet: str
     ) -> WalletTransactionData | None: ...
+
+
+class SwapQuote(BaseModel):
+    """Cotação do agregador para uma troca, sem executar (RF3.2; ADR 0021)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    input_mint: SolanaAddress
+    output_mint: SolanaAddress
+    in_amount: int = Field(gt=0, description="Em unidades brutas do token de entrada")
+    out_amount: int = Field(gt=0, description="Em unidades brutas, já sem a taxa do agregador")
+    price_impact_pct: Decimal = Field(description="Perda pelo impacto, em %; negativo = a favor")
+    fee_bps: int = Field(ge=0, description="Taxa do agregador")
+    router: str = Field(max_length=20)
+    route: tuple[dict[str, Any], ...] = Field(description="Pernas da rota (DEX, pool, %)")
+
+
+class QuoteSource(Protocol):
+    """Cotação de troca entre dois mints (ex.: SOL -> token)."""
+
+    async def quote(self, input_mint: str, output_mint: str, amount: int) -> SwapQuote: ...

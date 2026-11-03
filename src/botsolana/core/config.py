@@ -151,6 +151,8 @@ class ExitConfig(_Frozen):
     max_holding_hours: int = Field(ge=1)
     emergency_liquidity_drop_pct: StrictDecimal
     emergency_liquidity_window_minutes: int = Field(ge=1)
+    # RF3.4 (ADR 0023): cotações seguidas sem rota até declarar venda impossível.
+    sell_failed_after_no_route: int = Field(ge=1, le=20)
 
     @model_validator(mode="after")
     def _ranges(self) -> Self:
@@ -163,6 +165,36 @@ class ExitConfig(_Frozen):
         if not (0 < self.take_profit_sell_fraction <= 1):
             raise ValueError("take_profit_sell_fraction deve estar em (0, 1]")
         return self
+
+
+class CostsConfig(_Frozen):
+    """Custos estimados de cada execução simulada (RF3.3; ADR 0022)."""
+
+    network_fee_lamports: int = Field(ge=0)
+    signatures_per_tx: int = Field(ge=1)
+    priority_fee_sol: StrictDecimal
+    token_account_rent_sol: StrictDecimal
+    slippage_penalty_pct: StrictDecimal
+
+    @model_validator(mode="after")
+    def _ranges(self) -> Self:
+        if self.priority_fee_sol < 0:
+            raise ValueError("priority_fee_sol não pode ser negativa")
+        if self.token_account_rent_sol <= 0:
+            raise ValueError("token_account_rent_sol deve ser positivo")
+        _percent(self.slippage_penalty_pct, "slippage_penalty_pct", allow_zero=True)
+        return self
+
+
+class PaperConfig(_Frozen):
+    """Serviço de paper trading (RF3; ADR 0024)."""
+
+    # ADR 0021: sinal de entrada depois do screener; novos sinais entram por ADR.
+    entry_signal: Literal["screener_only"]
+    # Só a primeira aprovação, e só se for recente: um reinício não entra em aprovação velha.
+    max_approval_age_seconds: int = Field(ge=10, le=600)
+    # Checagem de saídas e entradas (ADR 0023).
+    tick_seconds: int = Field(ge=5, le=300)
 
 
 class SnapshotTier(_Frozen):
@@ -369,12 +401,23 @@ class RugCheckConfig(_Frozen):
     _https = field_validator("base_url")(_require_https)
 
 
+class JupiterConfig(_Frozen):
+    """Cotação do agregador sem executar (RF3.2; ADR 0021). Sem chave por enquanto."""
+
+    base_url: str
+    max_requests_per_minute: int = Field(ge=1, le=60)
+    timeout_seconds: int = Field(ge=1, le=60)
+
+    _https = field_validator("base_url")(_require_https)
+
+
 class ProvidersConfig(_Frozen):
     pumpportal: PumpPortalConfig
     dexscreener: DexScreenerConfig
     sol_brl: SolBrlConfig
     helius: HeliusConfig
     rugcheck: RugCheckConfig
+    jupiter: JupiterConfig
 
 
 class FiscalConfig(_Frozen):
@@ -449,6 +492,8 @@ class AppConfig(_Frozen):
     bankroll: BankrollConfig
     entry: EntryConfig
     exit: ExitConfig
+    costs: CostsConfig
+    paper: PaperConfig
     screener: ScreenerConfig
     collector: CollectorConfig
     providers: ProvidersConfig

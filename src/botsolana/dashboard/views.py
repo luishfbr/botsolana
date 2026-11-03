@@ -37,7 +37,7 @@ from botsolana.dashboard.status import (
 )
 from botsolana.screener.rules import Criterion, Outcome, screener_version
 
-EXPECTED_SERVICES = ("collector", "screener")
+EXPECTED_SERVICES = ("collector", "screener", "paper")
 COLLECTOR = "collector"
 HELIUS = "helius"
 ACTIVITY_HOURS = 48
