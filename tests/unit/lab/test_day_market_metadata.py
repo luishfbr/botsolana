@@ -239,22 +239,27 @@ def test_engine_requests_metadata_and_merges_the_answer(tmp_path: Path) -> None:
     assert "mcap_usd" in metrics  # os campos antigos continuam
 
 
-def test_round_6_lab_yaml_has_the_author_decisions() -> None:
-    from .helpers import REAL_CONFIG
+def test_active_lab_yaml_is_round_7() -> None:
+    from .helpers import REAL_CONFIG, ROOT
 
     config = REAL_CONFIG
     assert config.metadata is not None
+    assert (ROOT / "config" / "lab.yaml").read_text() == (
+        ROOT / "config" / "lab.rodada7.yaml"
+    ).read_text()
     assert set(config.strategies) == {
         "padre_soon_fast_exit",
         "padre_soon_principal",
+        "soon_vencedoras",
         "migrated_h1",
-        "migrated_h1_principal",
+        "estabelecidos",
     }
-    for control in ("padre_soon_fast_exit", "migrated_h1"):
+    for control in ("padre_soon_fast_exit", "soon_vencedoras", "migrated_h1"):
         assert config.stop_below_for(control) == D(0)
         assert config.strategies[control].daily_stop_loss_pct is None
-    for main in ("padre_soon_principal", "migrated_h1_principal"):
+    for main in ("padre_soon_principal", "estabelecidos"):
         strategy = config.strategies[main]
         assert (strategy.daily_stop_loss_pct, strategy.daily_take_profit_pct) == (D(10), D(5))
-        assert (strategy.max_entries_per_name, strategy.name_reentry_after) == (2, "win")
         assert config.stop_below_for(main) == config.wallet.stop_below_sol
+    principal = config.strategies["padre_soon_principal"]
+    assert (principal.max_entries_per_name, principal.name_reentry_after) == (2, "win")

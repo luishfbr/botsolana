@@ -35,6 +35,21 @@ tracking:
   market_reference_strategy: padre_soon_fast_exit   # Últimos 20 trades dela entram no termômetro
   market_reached_usd: "9000"       # % dos tokens de 5 a 30 min que chegaram a este mcap
   narrative_window_minutes: 30     # Onda de narrativa: nomes iguais/parecidos criados antes (ADR 0029)
+  # Pools fundos (ADR 0030): o pool que chega a 100 SOL na janela da aba migrated segue
+  # acompanhado até 24 h depois da migração (ou até 10 min sem trades), até 150 ao mesmo tempo.
+  deep_pool_min_sol: "100"
+  deep_pool_watch_hours: 24
+  deep_pool_max: 150
+  # Carteiras vencedoras (ADR 0030). Regra FIXADA antes da rodada 7: não mudar durante ela.
+  smart_money:
+    window_hours: 24               # só os fechamentos das últimas 24 h
+    min_closed_tokens: 5
+    min_hit_pct: "60"
+    min_median_hold_seconds: 20    # exclui bots de snipe (não dá para copiar com 1 s de atraso)
+    close_sold_fraction: "0.9"     # o token fecha para a carteira quando ela vendeu 90%
+    buys_window_seconds: 60        # "vencedoras_compraram" conta os últimos 60 s
+    max_wallets: 200000
+    history_per_wallet: 100
 
 execution:
   delay_ms: 1000                   # Latência simulada entre decidir e executar
@@ -67,81 +82,100 @@ dexscreener:                       # Perfil pago e boosts do token, só registro
   timeout_seconds: 5
   per_minute: 60                   # Limite publicado do endpoint de pedidos: 60/min
 
-# Rodada 6, a partir de 31/10 12:46 (decisão do autor): mesmas estratégias e mesmo banco,
-# agora com novos registros em cada entrada (ADR 0029): tipo do link do twitter (A), onda
-# de narrativa nos 30 min antes (B) e perfil pago/boosts no DexScreener (C). Só registro:
-# nenhum filtro novo. O filtro de mercado e a rodada 7 saem da análise (`report regime`).
-#
-# Rodada 6 (31/10): decisões do autor depois da rodada 5 (docs/analises/estudo-laboratorio.md).
-# - Rodada de MEDIR o mercado (A3): cada entrada grava o termômetro e os links sociais
-#   (ADR 0027). O filtro de mercado só entra na rodada 7, validado com dados novos.
-# - Controles sem limite do dia e sem stop da carteira (`stop_below_sol: "0"`): operam o
-#   dia todo, para o termômetro ter dados de manhã, à tarde e à noite.
-# - "principal": limites do dia de stop 10% e alvo 5% (A8) e cópias (A10, ADR 0028):
-#   no máximo 2 entradas por símbolo no dia, e a 2ª só se a 1ª ganhou.
-# - A7 encerrada: 300 ms empatou com 1000 ms e nem 0 ms ficou positivo. Saem as duas.
-# - H1 só a partir de 1 min depois da migração.
+# Rodada 7 (decisão do autor em 01/11, ADR 0030; plano no diário):
+# carteiras por mercado e carteiras vencedoras.
+# - Nascentes (aba soon): o controle e a "principal" da rodada 6, sem mudanças.
+# - Recém-migrados: o controle da H1, sem mudanças. A migrated_h1_principal sai.
+# - Estabelecidos (nova): pool fundo de 2 a 24 h depois da migração, entrada num recuo
+#   com repique, saída com 5% LÍQUIDO (a meta do autor) ou stop de -5% no preço.
+# - Vencedoras (nova): o filtro do padre + >= 2 carteiras vencedoras nos 60 s anteriores.
+#   Mesma saída do controle, para a comparação pareada. O controle grava a mesma
+#   métrica (vencedoras_compraram) sem filtrar.
+# - Ao religar, o livro de carteiras começa vazio: as primeiras horas são de aquecimento
+#   (ver `livro_minutos` e `carteiras_no_livro` em cada entrada).
 strategies:
   # Controle da aba soon: o filtro do padre, com curva < 80% e 1 s de latência.
   padre_soon_fast_exit:
     launchpads: [pumpfun]
-    stop_below_sol: "0"              # Controle: nunca para (rodadas 4 e 5 pararam em ~1h20)
+    stop_below_sol: "0"              # Controle: nunca para
     entry: &padre_soon
       min_volume_usd: "5000"
       min_market_cap_usd: "9000"
       min_holders: 5
       min_fees_sol: "0.05"
-      max_progress_pct: "80"         # Rodadas 2 e 3: curva >= 80% perdeu -15% e -43% por token
+      max_progress_pct: "80"         # C3: curva >= 80% é armadilha
       max_age_minutes: "18"
     exit: &saida_rapida
       stop_loss_pct: "15"
-      take_profit_multiple: "1.3"
+      take_profit_multiple: "1.3"    # C6: alvo <= 1,10x na aba soon perde
       take_profit_sell_fraction: "1"
       max_holding_minutes: "5"
       stale_exit_minutes: "2"
 
-  # A referência com as regras do autor: limites do dia e cópias.
+  # A referência com as regras do autor: limites do dia e cópias (A8, A10).
   padre_soon_principal:
     launchpads: [pumpfun]
     daily_stop_loss_pct: "10"
     daily_take_profit_pct: "5"
     max_entries_per_name: 2
-    name_reentry_after: win          # r4 e r5: cópia depois de perda -19% e -31%; depois de ganho +5% a +7%
+    name_reentry_after: win
     entry: *padre_soon
     exit: *saida_rapida
 
-  # Controle da H1 pré-registrada (docs/analises/2026-10-21-laboratorio-sinais.md), na aba
-  # migrated. O screener da Fase 1 vira os critérios que dá para medir on-chain (ADR 0026):
-  # pool >= 10 SOL, top 10 <= 30%, criador <= 5%, até 2 h depois da migração.
+  # A11: o mesmo filtro + carteiras vencedoras. Pareada com o controle.
+  soon_vencedoras:
+    launchpads: [pumpfun]
+    stop_below_sol: "0"              # Mede como o controle: nunca para
+    entry:
+      <<: *padre_soon
+      min_smart_wallets: 2
+    exit: *saida_rapida
+
+  # Controle da H1 (aba migrated), sem mudanças desde a rodada 6.
   migrated_h1:
     tab: migrated
     launchpads: [pumpfun]
     stop_below_sol: "0"              # Controle: precisa chegar a 30 tokens
-    entry: &h1
+    entry:
       min_market_cap_sol: "30"
       min_pool_sol: "10"
       max_top10_pct: "30"
       max_dev_pct: "5"
-      min_minutes_since_migration: "1"    # ~1º snapshot da H1 original (KITTY entrou aos 3 s)
+      min_minutes_since_migration: "1"
       max_minutes_since_migration: "120"
       window_seconds: 300
-      min_price_change_pct: "25"     # alta >= 25% em 5 min
-      min_window_volume_pct_of_mcap: "10"  # volume de 5 min >= 10% do market cap
-    exit: &saida_h1                  # Saída da H1
+      min_price_change_pct: "25"
+      min_window_volume_pct_of_mcap: "10"
+    exit:
       stop_loss_pct: "40"
       take_profit_multiple: "1.3"
       take_profit_sell_fraction: "0.5"
       breakeven_after_partial: true
       max_holding_minutes: "30"
-      stale_exit_minutes: "10"       # ⚑ não definido na H1: 10 min sem trade no pool
+      stale_exit_minutes: "10"
 
-  # A H1 com as regras do autor: limites do dia e cópias.
-  migrated_h1_principal:
+  # A12: pool fundo de 2 a 24 h, entrada num recuo com repique, 5% líquido.
+  # Taxa do pool medida em 31/10 e 01/11: ~1,19% por lado (não 0,3%). A ida e volta
+  # custa ~3,2%, então 5% líquido pede ~1,085x no preço.
+  estabelecidos:
     tab: migrated
     launchpads: [pumpfun]
     daily_stop_loss_pct: "10"
     daily_take_profit_pct: "5"
-    max_entries_per_name: 2
-    name_reentry_after: win
-    entry: *h1
-    exit: *saida_h1
+    entry:
+      min_pool_sol: "100"
+      min_minutes_since_migration: "120"
+      max_minutes_since_migration: "1440"
+      min_drawdown_from_high_pct: "8"    # 8% abaixo da máxima de 30 min
+      high_window_minutes: 30
+      min_rebound_pct: "2"               # 2% acima da mínima de 5 min
+      rebound_window_minutes: 5
+      window_seconds: 300
+      min_window_volume_pct_of_mcap: "5" # volume de 5 min >= 5% do mcap
+    exit:
+      stop_loss_pct: "5"                 # no preço: realizado ~-8% com os custos, mais o gap
+      take_profit_net_pct: "5"           # a meta do autor, depois de taxas e custos
+      take_profit_multiple: "1.5"        # só de segurança: o líquido de 5% vem antes
+      take_profit_sell_fraction: "1"
+      max_holding_minutes: "60"
+      stale_exit_minutes: "10"
