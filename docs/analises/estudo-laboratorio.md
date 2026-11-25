@@ -2,7 +2,7 @@
 
 > **Documento vivo e fonte de verdade do estudo.** Consulte antes de propor ou mudar qualquer estratégia, filtro ou saída. Atualize ao fim de cada rodada (modelo na seção 8). Regras de uso: CLAUDE.md §8.
 
-Última atualização: 01/11/2026, com a rodada 6 encerrada e a rodada 7 (carteiras por mercado) em preparação.
+Última atualização: 25/11/2026. **Estudo encerrado** junto com o projeto ([ADR 0032](../adr/0032-encerramento-do-projeto.md)); conclusão na seção 6. A rodada 7 rodou, mas não foi analisada.
 
 ---
 
@@ -242,7 +242,7 @@ Arquivo final. Ficaram 13 posições abertas quando o bot parou, e elas não ent
   Todas gravam o termômetro (`mercado_*`) e os links sociais em cada entrada (ADR 0027).
 - **Duração:** pelo menos 2 dias, de manhã e à tarde.
 - **Perguntas desta rodada:**
-  1. **A3:** alguma faixa do termômetro separa os bons e os maus momentos na referência e na H1? Rodar `report regime`, pré-registrar uma regra e validá-la na rodada 7.
+  1. **A3:** alguma faixa do termômetro separa os bons e os maus momentos na referência e na H1? Rodar `lab regime`, pré-registrar uma regra e validá-la na rodada 7.
   2. **A5/H1:** com ≥ 30 tokens, a média por token passa de +5%, com o IC acima de zero?
   3. **A8:** com vários dias, os limites 10/5 melhoram o acumulado da "principal" em relação ao controle?
   4. **A10:** com dados novos, a cópia depois de ganho continua melhor que a cópia depois de perda? Medir no controle, que entra em todas.
@@ -417,7 +417,7 @@ Só a referência passou de 50 tokens. Os `maduro` têm 15 tokens, e isso ainda 
   Todos esses números vêm da mesma amostra. São só candidatos para testar com dados novos.
 - **Decisão:** manter a rodada rodando hoje sem mudanças. O autor deixou o bot rodando.
 
-### Rodada 7 — carteiras por mercado e carteiras vencedoras (a iniciar) · `data/lab.sqlite`
+### Rodada 7 — carteiras por mercado e carteiras vencedoras (desde 02/11, sem análise) · `data/lab.sqlite`
 
 - **Pedido do autor (01/11):** os resultados variam muito. Ele quer subir o acerto, sair rápido com 5% e diversificar em várias carteiras, uma por tipo de mercado ("quantidade não é qualidade").
 - **Decisão do autor (01/11), sobre a análise final da rodada 6:**
@@ -465,9 +465,26 @@ Só a referência passou de 50 tokens. Os `maduro` têm 15 tokens, e isso ainda 
   | **portfólio** | −17,7% | −4,6% | 6,6% |
 
   O portfólio variou menos que o controle soon, mas a média continuou negativa. Diversificar entre carteiras sem vantagem só reduz a variação; não cria vantagem.
-- **Resultado:** *a iniciar.* Para começar: parar a v7, `mv data/lab.sqlite data/lab.sqlite_v7` e `cp config/lab.rodada7.yaml config/lab.yaml`, depois religar.
+- **Início:** ligada em 02/11 à noite (commit `4f7fe55`), depois de arquivar o banco da v7 como `data/lab.sqlite_v7`. A cópia foi feita com `cp`, e por isso sobrou o `config/lab.rodada7.yaml` duplicado, removido no encerramento.
+- **Resultado:** a rodada rodou, mas **não foi analisada**. Não há registro da data de fim nem da amostra. Os bancos ficaram na máquina onde rodaram, fora do repositório (`data/` não é versionada).
+- **Perguntas sem resposta:** as 4 acima. A A11 (carteiras vencedoras) e a A12 (pool fundo) continuam sem teste com dados.
+- **O que mudou no conhecimento consolidado:** nada.
+- **Decisão do autor (02/11 e 25/11):** encerrar a Fase 2 sem gate (02/11) e encerrar o estudo e o projeto sem analisar a rodada 7 (25/11; ADR 0032).
 
 ## 6. Conhecimento consolidado
+
+### Conclusão do estudo (25/11/2026)
+
+**Nenhuma regra de entrada e saída testada teve expectativa positiva depois dos custos com confiança.** Em seis rodadas analisadas, nenhuma estratégia teve média por token > 0 com o IC 95% acima de zero. A pergunta da seção 1 tem resposta negativa para tudo o que foi testado, e por isso não se opera com dinheiro real (ADR 0032).
+
+O que explica a perda, pelos achados confirmados:
+
+1. **"Passou no filtro anti-golpe" não é sinal de compra** (C1). O screener tira o golpe evidente, mas os tokens que sobram também caem.
+2. **A queda vem num bloco só** (C2, C4). O stop realizado sai bem pior que o configurado: −15% virou de −22% a −37% em média na aba *soon*, e −40% virou de −55% a −66% na H1. Com isso, é preciso acertar ~53% para empatar, e a referência da aba *soon* acertou de 20% a 45%.
+3. **O custo come os alvos pequenos** (C6). A ida e volta custa ~3,3%, na curva e no pool.
+4. **O resultado muda com o dia, e nada medido antes da entrada previu isso.** Mais de 35 métricas, termômetro de mercado, narrativa, links sociais e os nossos próprios resultados recentes trocaram de sinal de um dia para o outro.
+
+Ficaram sem teste: A3 com mais dias, A5 (H1) com ≥ 30 tokens e IC acima de zero, A8 e A10 com mais dias, A11 (carteiras vencedoras) e A12 (pool fundo). Retomar qualquer uma delas exige um ADR novo que substitua o 0032.
 
 ### Confirmado (repetiu com dados novos)
 
