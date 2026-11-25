@@ -17,7 +17,8 @@ from botsolana.lab.chain.pumpfun import (
 )
 
 # Logs reais da RPC pública, gravados em 30/10/2026.
-FIXTURES = json.loads((Path(__file__).parent / "fixtures" / "pumpfun_logs.json").read_text())
+FIXTURE_PATH = Path(__file__).parent / "fixtures" / "pumpfun_logs.json"
+FIXTURES = json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
 
 
 def test_decodes_a_real_create_with_sol_quote() -> None:

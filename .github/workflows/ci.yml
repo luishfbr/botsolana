@@ -87,6 +87,20 @@ jobs:
       - run: uv export --all-groups --no-emit-project -o "$RUNNER_TEMP/requirements.txt"
       - run: uv run pip-audit --disable-pip -r "$RUNNER_TEMP/requirements.txt"
 
+  docker:
+    name: Build da imagem
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # Só constrói, sem publicar: pega imagem base incompatível com o uv.lock.
+      - name: docker build
+        env:
+          DOCKER_BUILDKIT: "1"
+        run: docker build -f docker/Dockerfile -t botsolana:ci .
+
   secrets:
     name: Varredura de segredos
     runs-on: ubuntu-24.04

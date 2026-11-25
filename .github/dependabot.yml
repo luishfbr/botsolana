@@ -26,3 +26,8 @@ updates:
       interval: "weekly"
     commit-message:
       prefix: "build(docker)"
+    # O Python da imagem precisa bater com `requires-python` e com o uv.lock (3.12).
+    # Trocar de versão menor é decisão do autor, não do Dependabot.
+    ignore:
+      - dependency-name: "python"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
