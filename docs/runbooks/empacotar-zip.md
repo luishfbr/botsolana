@@ -46,5 +46,5 @@ Saída esperada: só `botsolana/secrets/README.md` e `botsolana/secrets/.gitkeep
 - Começar pelo `README.md` (seções "Pré-requisitos" e "Primeira vez").
 - Gerar os próprios segredos e usar a própria chave da Helius. Nada disso vai no pacote.
 - O laboratório roda sem Docker e sem chave.
-- Na stack completa, revisar `collector.windows` e `collector.test_wallet.address` no `config/config.yaml`.
+- Na stack completa, revisar `collector.windows` e `collector.test_wallet.address` no `config/config.yaml` (a carteira de teste vem desligada).
 - O projeto não opera com dinheiro real, e não há código para isso.

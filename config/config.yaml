@@ -116,8 +116,10 @@ collector:
   # Carteira de teste (gate da Fase 0; ADR 0008): importada pelo endereço PÚBLICO,
   # sempre, inclusive fora da janela. Nunca coloque aqui uma chave privada.
   # Custo: 1 crédito por consulta + 1 por transação nova (~300 créditos/dia).
+  # Desligada no encerramento (ADR 0032): o gate da Fase 0 já foi cumprido, e quem roda
+  # o projeto não deve importar a carteira do autor com os próprios créditos.
   test_wallet:
-    address: "9Tt3mhrN8fDEoXCFW3umCu7tEQkd2oKXg9yGMhQczFLW"  # Endereço público; null desliga a importação
+    address: null                     # Endereço público de uma carteira sua; null desliga a importação
     poll_seconds: 300
     signatures_page_size: 100         # Assinaturas por consulta (getSignaturesForAddress)
     max_pages_per_poll: 5             # Teto por ciclo; o histórico mais antigo que isso é ignorado

@@ -76,7 +76,7 @@ uv run python -m botsolana.lab report      # resultado por estratégia (com o bo
 
 2. **Configuração.** Revise `config/config.yaml` antes de subir:
    - `collector.windows`: a única janela de coleta configurada já passou. Sem uma janela futura, o coletor não detecta tokens novos. Para coletar, defina uma janela ([runbook](docs/runbooks/janelas-de-coleta.md)).
-   - `collector.test_wallet.address`: carteira cujas transações o coletor importa, gastando créditos da Helius. Use `null` para desligar ou o endereço público de uma carteira sua.
+   - `collector.test_wallet.address`: vem `null` (desligado). Para ver a aba Carteira de teste funcionando, coloque o endereço **público** de uma carteira sua; o coletor importa as transações dela gastando créditos da Helius.
 
 3. **Subir.**
 
