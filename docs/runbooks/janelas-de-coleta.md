@@ -1,6 +1,8 @@
 # Runbook — Janelas de coleta e orçamento da Helius
 
-Decisão: [ADR 0006](../adr/0006-coleta-em-janelas.md). Requisito: RF1.6.
+Decisão: [ADR 0006](../adr/0006-coleta-em-janelas.md) e [ADR 0018](../adr/0018-ciclo-de-cobranca-e-janela-2.md). Requisito: RF1.6.
+
+> **Situação atual (ADR 0032):** o projeto foi encerrado como estudo e a janela 2 (21–29/11/2026) foi cancelada. O `config/config.yaml` só tem a janela 1, que já passou. Com isso, o coletor sobe e só atualiza o mercado dos tokens que já estão no banco; num banco novo, não faz nada. Para coletar, defina uma janela futura (abaixo) e use a sua própria chave da Helius.
 
 ## O que acontece em cada momento
 
@@ -11,9 +13,9 @@ Decisão: [ADR 0006](../adr/0006-coleta-em-janelas.md). Requisito: RF1.6.
 | Últimas 48h da janela | pausada (`planned_pause`) | todos os tokens | tokens com até 48h de vida |
 | Depois da janela | pausada (`planned_pause`) | até a morte de cada token | pausado (`planned_pause`) |
 
-O paper trading (Fase 2) não abre posições nas últimas 6h da janela.
+A regra de não abrir posições nas últimas 6h da janela (`stop_entries_before_end_hours`) existe em `collector/windows.py` (`entries_allowed`), mas nunca foi ligada ao serviço `paper` (ADR 0032).
 
-## Definir a janela do mês
+## Definir a janela do ciclo
 
 1. Edite `collector.windows` em `config/config.yaml` (horários em UTC, com `Z`):
 
@@ -47,9 +49,9 @@ O ADR 0006 estimou ~85 mil créditos/dia, contando 1 crédito por checagem. A im
 | Donos das contas (só contas novas, com cache) | 1 por lote |
 | Contagem de holders (0h, 1h, 6h, 24h, 48h) | 10 por página de 1.000 contas |
 
-Por token: ~120 checagens nas 2h + 46 até 48h + ~50 de mint e donos + 5 contagens × 10 a 50 ≈ **270 a 470 créditos**. Com ~500 tokens/dia, isso dá **~135 a 235 mil créditos/dia**: entre 4 e 7 dias de janela por mês no plano gratuito, não ~11.
+Estimativa feita antes da janela 1: ~120 checagens nas 2h + 46 até 48h + ~50 de mint e donos + 5 contagens × 10 a 50 ≈ 270 a 470 créditos por token, ou 4 a 7 dias de janela por ciclo.
 
-Antes de fixar a duração da janela, meça o consumo real nos primeiros dias com as consultas abaixo e com o painel da Helius. O coletor grava os créditos que ele mesmo contou em `provider_usage`, a cada 30 s. Se ele cair, perde no máximo os últimos 30 s, e o dia contado é o UTC.
+**Medido em 21/10, primeiro dia da janela 1 (ADR 0018):** 22.908 créditos pelo coletor (~25 mil pelo painel da Helius) para 259 tokens, cerca de 90 a 100 por token. É uma medição parcial: esses tokens ainda não tinham passado pelas 48h on-chain, então o custo final por token é maior. Com ela, a janela 2 foi planejada com 8 dias provisórios. Se for definir uma janela nova, meça o consumo nos primeiros dias com as consultas abaixo e com o painel da Helius. O coletor grava os créditos que ele mesmo contou em `provider_usage`, a cada 30 s. Se ele cair, perde no máximo os últimos 30 s, e o dia contado é o UTC.
 
 ## Consultas úteis
 
@@ -99,7 +101,9 @@ FROM botsolana.wallet_transactions
 ORDER BY block_time DESC;
 ```
 
-## Primeiro teste real (pendências)
+## Conferências que nunca foram feitas
+
+Estas conferências ficaram pendentes desde o primeiro teste real e não foram registradas antes do encerramento (ADR 0032). Se voltar a usar o top 10 ajustado (RF2.4), faça-as antes:
 
 - **Exclusão do pool no top 10:** o coletor assume que o dono da conta do pool é o próprio endereço do pool informado pelo DexScreener, como acontece no PumpSwap. Confira num token real se a maior conta foi marcada como `"pool do token"` em `top_holders`. Se não foi, adicione o dono certo em `collector.onchain.excluded_owners`.
-- **Autoridades dos pools Raydium:** os endereços em `excluded_owners` precisam ser conferidos num explorer antes da Fase 1.
+- **Autoridades dos pools Raydium:** os endereços em `excluded_owners` precisam ser conferidos num explorer.
