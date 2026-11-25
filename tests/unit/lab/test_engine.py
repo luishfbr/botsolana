@@ -170,11 +170,11 @@ def test_wallet_stop_blocks_new_entries() -> None:
 
 def test_invalid_reload_keeps_the_previous_config(tmp_path: Path) -> None:
     path = tmp_path / "lab.yaml"
-    path.write_text((ROOT / "config" / "lab.yaml").read_text())
+    path.write_text((ROOT / "config" / "lab.yaml").read_text(encoding="utf-8"), encoding="utf-8")
     watcher = ConfigWatcher(path)
     assert watcher.poll() == (None, None)
 
-    path.write_text("schema_version: 1\nstrategies: 3\n")
+    path.write_text("schema_version: 1\nstrategies: 3\n", encoding="utf-8")
     import os
 
     os.utime(path, (1, 1))
@@ -182,7 +182,8 @@ def test_invalid_reload_keeps_the_previous_config(tmp_path: Path) -> None:
     assert config is None
     assert error is not None
 
-    path.write_text((ROOT / "config" / "lab.yaml").read_text().replace('"0.25"', '"0.1"'))
+    original = (ROOT / "config" / "lab.yaml").read_text(encoding="utf-8")
+    path.write_text(original.replace('"0.25"', '"0.1"'), encoding="utf-8")
     os.utime(path, (2, 2))
     config, error = watcher.poll()
     assert error is None
