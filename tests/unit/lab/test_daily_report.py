@@ -63,7 +63,7 @@ def test_round_7_config_is_valid() -> None:
 
     from .helpers import ROOT
 
-    config = load_lab_config(ROOT / "config" / "lab.rodada7.yaml")
+    config = load_lab_config(ROOT / "config" / "lab.yaml")
     strategies = config.strategies
     control = strategies["padre_soon_fast_exit"]
     smart = strategies["soon_vencedoras"]

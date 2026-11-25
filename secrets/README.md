@@ -4,7 +4,7 @@ Arquivos de segredo locais, montados nos containers como Docker secrets em `/run
 
 **Nada nesta pasta é versionado**, exceto este README e o `.gitkeep`. Cada arquivo contém apenas o valor do segredo, sem quebra de linha no final.
 
-Os segredos necessários em cada fase serão listados aqui conforme forem criados. Nas Fases 0 a 2 nunca existe chave privada de carteira.
+Cada pessoa que roda o projeto gera os próprios segredos: eles nunca são copiados de outra máquina nem enviados junto com o código. O projeto foi encerrado antes da Fase 3 (ADR 0032), então nunca existe chave privada de carteira.
 
 ## Segredos atuais
 
@@ -17,6 +17,7 @@ Gerados por `uv run python scripts/generate_secrets.py`:
 | `db_collector_password` | `collector` | Papel `botsolana_collector` |
 | `db_dashboard_password` | `dashboard` | Papel `botsolana_dashboard` (só leitura) |
 | `db_screener_password` | `screener` | Papel `botsolana_screener` (ADR 0012). Banco já existente: ver `docs/runbooks/papeis-do-banco.md` |
+| `db_paper_password` | `paper` | Papel `botsolana_paper` (ADR 0024). Banco já existente: ver `docs/runbooks/papeis-do-banco.md` |
 
 Criado à mão (não é gerado pelo script):
 
@@ -29,11 +30,17 @@ Para criar: copie a chave do painel da Helius (dashboard.helius.dev → API Keys
 
 ```bash
 pbpaste > secrets/helius_api_key && chmod 600 secrets/helius_api_key   # macOS
+xclip -o -selection clipboard > secrets/helius_api_key && chmod 600 secrets/helius_api_key   # Linux
 ```
 
-No Linux, use `xclip -o` ou crie o arquivo num editor. Nunca cole a chave em chats, issues ou commits. Se isso acontecer, revogue e gere outra.
+```powershell
+# Windows (PowerShell): grava sem quebra de linha e em UTF-8 sem BOM
+[IO.File]::WriteAllText("$PWD\secrets\helius_api_key", (Get-Clipboard -Raw).Trim())
+```
 
-Para testar (gasta 1 crédito; a resposta esperada contém `"result":"ok"`):
+Ou crie o arquivo num editor, sem quebra de linha no final. Nunca cole a chave em chats, issues ou commits. Se isso acontecer, revogue e gere outra.
+
+Para testar (gasta 1 crédito; a resposta esperada contém `"result":"ok"`; no Windows, rode no Git Bash ou no WSL):
 
 ```bash
 curl -s "https://mainnet.helius-rpc.com/?api-key=$(cat secrets/helius_api_key)" \

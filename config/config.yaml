@@ -75,14 +75,14 @@ collector:
   snapshot_tick_seconds: 15         # De quanto em quanto tempo o agendador procura tokens devidos
   dead_liquidity_sol: "0"           # Liquidez zerada marca o token como morto (nunca apagado)
 
-  # Janelas de coleta (RF1.6; ADR 0006): um bloco contínuo por mês, em UTC.
+  # Janelas de coleta (RF1.6; ADR 0006): um bloco contínuo por ciclo de cobrança, em UTC.
   # Dentro da janela: detecção de tokens novos + dados on-chain da Helius.
   # Fora dela: só snapshots de mercado dos tokens já detectados (até a morte).
+  # A janela 2 (21–29/11/2026) foi cancelada no encerramento do projeto (ADR 0032).
+  # Para coletar de novo, adicione uma janela futura (docs/runbooks/janelas-de-coleta.md).
   windows:
     - start: "2026-10-21T00:00:00Z"   # Primeira medição de créditos (6 dias)
       end: "2026-10-27T00:00:00Z"
-    - start: "2026-11-21T00:00:00Z"   # Janela 2 (ADR 0018): um dia depois da renovação (dia 20)
-      end: "2026-11-29T00:00:00Z"     # 8 dias; duração a confirmar com o consumo da janela 1
   window_rules:
     stop_detection_before_end_hours: 48 # Todo token detectado tem as 48h on-chain completas
     stop_entries_before_end_hours: 6    # Paper trading não abre posição no fim da janela
@@ -116,8 +116,10 @@ collector:
   # Carteira de teste (gate da Fase 0; ADR 0008): importada pelo endereço PÚBLICO,
   # sempre, inclusive fora da janela. Nunca coloque aqui uma chave privada.
   # Custo: 1 crédito por consulta + 1 por transação nova (~300 créditos/dia).
+  # Desligada no encerramento (ADR 0032): o gate da Fase 0 já foi cumprido, e quem roda
+  # o projeto não deve importar a carteira do autor com os próprios créditos.
   test_wallet:
-    address: "9Tt3mhrN8fDEoXCFW3umCu7tEQkd2oKXg9yGMhQczFLW"  # Endereço público; null desliga a importação
+    address: null                     # Endereço público de uma carteira sua; null desliga a importação
     poll_seconds: 300
     signatures_page_size: 100         # Assinaturas por consulta (getSignaturesForAddress)
     max_pages_per_poll: 5             # Teto por ciclo; o histórico mais antigo que isso é ignorado

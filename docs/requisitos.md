@@ -4,6 +4,8 @@ Oct 10, 2026 · @Luis Henrique
 
 > Cópia versionada do documento do projeto "Bot Solana" no claude.ai. Mudanças de requisito são feitas lá e replicadas aqui no mesmo PR que as implementa.
 
+> **Status (25/11/2026): projeto encerrado como estudo** ([ADR 0032](adr/0032-encerramento-do-projeto.md)). As Fases 0 e 1 cumpriram o gate. A Fase 2 foi encerrada em 02/11/2026 sem cumprir o gate: nenhuma estratégia teve expectativa positiva depois dos custos. A Fase 3 não acontece. O texto abaixo é o requisito original, mantido como referência.
+
 ## Visão geral e objetivos
 
 O projeto é um sistema em Python que coleta dados de meme coins na Solana, filtra tokens com o checklist anti-golpe, opera primeiro em simulação e só depois com R$ 200 reais. O objetivo principal é aprender e medir com honestidade se a estratégia tem expectativa positiva após custos.
@@ -47,7 +49,7 @@ São quatro fases em sequência, cada uma com um gate que precisa ser cumprido a
 
 1. **Fase 0 — Fundação (semana 1).** Estrutura do projeto, Docker, banco de dados, coletor (RF1) e painel básico de P&L/IR (RF6).
    - Gate: coletor rodando 4h seguidas (ADR 0019) com lacunas registradas e painel lendo transações de uma carteira de teste.
-2. **Fase 1 — Screener e alertas (semana 2).** RF2 e RF5 sobre os dados coletados.
+2. **Fase 1 — Screener (semana 2).** RF2 sobre os dados coletados. O RF5 (alertas) foi adiado para a Fase 3 (ADR 0017 e ADR 0021).
    - Gate: screener avaliou ≥ 200 tokens e o autor revisou manualmente uma amostra de aprovados e reprovados.
 3. **Fase 2 — Paper trading (≥ 20 dias de janela de coleta; ver ADR 0006).** RF3 com banca fictícia de R$ 200 e as regras completas.
    - Gate: critério de sucesso da seção Visão geral (≥ 50 operações, expectativa > 0 após custos, drawdown ≤ 30%).
@@ -261,7 +263,7 @@ O maior risco é a simulação parecer melhor que a realidade; quase todas as mi
 **Questões em aberto**
 
 - [x] Qual provedor de dados principal? → PumpPortal (detecção), DexScreener (mercado), Helius gratuito com orçamento (holders), Binance (SOL/BRL). Ver ADR 0004.
-- [ ] Qual corretora brasileira para Pix e compra de SOL, confirmada como autorizada ou em autorização no BC?
-- [ ] Os percentuais de corte (−40%), alvo (2x) e tempo (6h) são mantidos após o paper trading?
-- [ ] O valor por trade de R$ 10 se paga diante dos custos fixos medidos na simulação?
-- [ ] Qual VPS e região (latência até os nós da Solana)?
+- [x] Qual corretora brasileira para Pix e compra de SOL? → Não se aplica: a Fase 3 não acontece (ADR 0032).
+- [x] Os percentuais de corte (−40%), alvo (2x) e tempo (6h) são mantidos após o paper trading? → Nenhuma combinação de entrada e saída testada teve expectativa positiva (estudo do laboratório; ADR 0032).
+- [x] O valor por trade de R$ 10 se paga diante dos custos fixos medidos na simulação? → Não foi medido no serviço `paper`. No laboratório, a ida e volta custou ~3,3% por trade (C6).
+- [x] Qual VPS e região? → Não se aplica: a Fase 3 não acontece (ADR 0032).

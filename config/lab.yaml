@@ -1,5 +1,8 @@
 # Laboratório de paper trading rápido (ADR 0025).
 #
+# Rodada 7 (carteiras por mercado e carteiras vencedoras; ADR 0030), a última antes
+# do encerramento do projeto como estudo (ADR 0032). Histórico: docs/analises/estudo-laboratorio.md.
+#
 # - Só simulação: nenhuma carteira, chave ou dinheiro real.
 # - Este arquivo é RELIDO com o bot rodando (a cada ~5 s). Salve e veja no terminal
 #   "config recarregada". Se tiver erro, o bot avisa e continua com a versão anterior.

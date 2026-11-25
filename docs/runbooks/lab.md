@@ -7,10 +7,13 @@ Simulação com carteiras fictícias de 5 SOL por estratégia, a partir dos trad
 ## Rodar
 
 ```bash
-caffeinate -dimsu uv run python -m botsolana.lab
+uv run python -m botsolana.lab
 ```
 
-- `caffeinate` impede o Mac de dormir: se ele dormir, o feed para e as posições ficam sem preço até voltar.
+- O computador não pode dormir: se ele dormir, o feed para e as posições ficam sem preço até voltar.
+  - **macOS:** `caffeinate -dimsu uv run python -m botsolana.lab`.
+  - **Windows:** Configurações → Sistema → Energia → suspensão "Nunca" enquanto conectado (ou `powercfg /change standby-timeout-ac 0`).
+  - **Linux:** `systemd-inhibit --what=sleep uv run python -m botsolana.lab`.
 - O terminal mostra cada compra e venda simulada e, a cada 30 s, um resumo por estratégia (patrimônio marcado a mercado, resultado, trades fechados, acerto e posições abertas), mais o estado do feed e o atraso.
 - O log detalhado (JSON, com as métricas de cada entrada) fica em `data/lab.log`.
 - Os trades ficam em `data/lab.sqlite`. Ao reiniciar, as carteiras e as posições abertas voltam de lá.
@@ -44,7 +47,7 @@ sqlite3 data/lab.sqlite "select strategy, symbol, exit_reason, cost_sol, proceed
 ## E se a saída fosse outra? (`whatif`)
 
 ```bash
-uv run python -m botsolana.lab whatif soon_maduro   # ou sem nome, para todas
+uv run python -m botsolana.lab whatif padre_soon_fast_exit   # ou sem nome, para todas
 ```
 
 Por 10 min depois de cada entrada (`tracking.path_minutes`), o laboratório grava o caminho do preço. Isso continua mesmo depois de a posição fechar. O `whatif` refaz, sobre esses caminhos, uma grade de saídas:
@@ -128,7 +131,9 @@ Edite `config/lab.yaml` e salve. Em até 5 s, o terminal mostra uma destas mensa
 
 ### Próxima rodada
 
-Prepare a próxima rodada num arquivo à parte (`config/lab.rodadaN.yaml`), nunca no `lab.yaml` com o bot rodando. Para trocar de rodada: pare o bot, arquive o banco (ver "Começar do zero") e rode `git mv config/lab.rodadaN.yaml config/lab.yaml`.
+Prepare a próxima rodada num arquivo à parte (`config/lab.rodadaN.yaml`), nunca no `lab.yaml` com o bot rodando. Para trocar de rodada: pare o bot, arquive o banco (ver "Começar do zero") e rode `git mv -f config/lab.rodadaN.yaml config/lab.yaml`. Use `git mv`, não `cp`, para não sobrar um arquivo duplicado. Sem Git, renomeie o arquivo por cima do `lab.yaml`.
+
+O `lab.yaml` atual é o da rodada 7, a última antes do encerramento (ADR 0032).
 
 ### Resultado por faixa do mercado
 
@@ -149,8 +154,8 @@ As mudanças em `feed`, `wallet.initial_sol` e `tracking` só valem depois de re
 | --- | --- |
 | `feed DESCONECTADO` no resumo | A RPC pública caiu ou limitou. O laboratório reconecta sozinho, com espera crescente. Se durar mais de alguns minutos, veja `lab_feed_disconnected` em `data/lab.log`. |
 | `SOL sem cotação` | A Binance e a CoinGecko falharam. Os filtros em US$ bloqueiam as entradas até a cotação voltar. |
-| Atraso acima de 5 s | O Mac ou a rede estão lentos. As entradas continuam, mas o resultado fica pior que o real. |
-| Começar do zero | Pare o bot e renomeie `data/lab.sqlite` (ex.: `lab.sqlite_v4_rodada5`), junto com os arquivos `-wal`/`-shm`. |
+| Atraso acima de 5 s | O computador ou a rede estão lentos. As entradas continuam, mas o resultado fica pior que o real. |
+| Começar do zero | Pare o bot e renomeie `data/lab.sqlite` (ex.: `lab.sqlite_v4_rodada5`), junto com os arquivos `-wal`/`-shm`. A pasta `data/` não é versionada: faça cópia dela se quiser guardar as rodadas. |
 
 ## Limitações
 

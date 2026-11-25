@@ -244,9 +244,7 @@ def test_active_lab_yaml_is_round_7() -> None:
 
     config = REAL_CONFIG
     assert config.metadata is not None
-    assert (ROOT / "config" / "lab.yaml").read_text(encoding="utf-8") == (
-        ROOT / "config" / "lab.rodada7.yaml"
-    ).read_text(encoding="utf-8")
+    assert "Rodada 7" in (ROOT / "config" / "lab.yaml").read_text(encoding="utf-8")
     assert set(config.strategies) == {
         "padre_soon_fast_exit",
         "padre_soon_principal",

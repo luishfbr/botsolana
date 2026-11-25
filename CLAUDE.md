@@ -2,6 +2,8 @@
 
 Este arquivo define como o projeto é construído. Vale para qualquer sessão do Claude e para qualquer pessoa que contribua. Se algo aqui conflitar com um pedido pontual, pergunte antes de seguir.
 
+> **Projeto encerrado como estudo em 25/11/2026** (`docs/adr/0032-encerramento-do-projeto.md`). A Fase 2 terminou sem gate e a Fase 3 não acontece. As regras abaixo continuam valendo para manutenção (dependências, documentação, correções). Retomar o projeto exige um ADR novo que substitua o 0032.
+
 Documento de requisitos: `docs/requisitos.md` (cópia do projeto "Bot Solana" no claude.ai).
 Estudo da estratégia (diário do laboratório): `docs/analises/estudo-laboratorio.md` — ver seção 8.
 
@@ -27,10 +29,10 @@ Estudo da estratégia (diário do laboratório): `docs/analises/estudo-laborator
 
 | Fase | Branch | Tag ao fazer merge |
 | --- | --- | --- |
-| 0 — Fundação | `fase-0-fundacao` | `v0.1.0` |
-| 1 — Screener e alertas | `fase-1-screener` | `v0.2.0` |
-| 2 — Paper trading | `fase-2-paper-trading` | `v0.3.0` |
-| 3 — Operação real | `fase-3-operacao-real` | `v1.0.0` |
+| 0 — Fundação | `fase-0-fundacao` | `v0.1.0` (feita) |
+| 1 — Screener | `fase-1-screener` | `v0.2.0` (feita) |
+| 2 — Paper trading | `fase-2-paper-trading` | `v0.3.0` (encerrada sem gate) |
+| 3 — Operação real | `fase-3-operacao-real` | `v1.0.0` (não acontece; ADR 0032) |
 
 - `main` só recebe código por PR, e só quando o gate da fase foi cumprido. Nunca commitar direto na `main`, nunca `push --force` nela.
 - O PR de fase traz um checklist do gate (do documento de requisitos) com a evidência de cada item.
@@ -59,29 +61,29 @@ Decisões registradas em `docs/adr/0001-stack-e-arquitetura.md`.
 - Painel em FastAPI + HTMX.
 - Docker Compose orquestra tudo. Os serviços se comunicam **apenas pelo banco**, e só o `trader` fala com a carteira.
 
-Estrutura planejada:
+Estrutura (como ficou no encerramento):
 
 ```
 botsolana/
 ├── src/botsolana/
 │   ├── core/          # config, modelos de domínio, dinheiro (Decimal), relógio, logging
 │   ├── db/            # engine, modelos ORM, repositórios
-│   ├── providers/     # clientes de API (indexador, Jupiter, Telegram) atrás de interfaces
+│   ├── providers/     # clientes de API (PumpPortal, DexScreener, Helius, RugCheck, Jupiter, câmbio)
 │   ├── collector/     # RF1
 │   ├── screener/      # RF2
 │   ├── paper/         # RF3
-│   ├── trader/        # RF4 (só na Fase 3)
-│   ├── alerts/        # RF5
 │   ├── dashboard/     # RF6
-│   └── fiscal/        # RFI1–RFI5
+│   └── lab/           # laboratório de paper trading rápido (ADR 0025–0030), fora do Docker
 ├── migrations/        # Alembic
 ├── tests/             # unit/ e integration/, espelhando src/
 ├── docker/            # Dockerfile(s) e configs de containers
-├── config/            # config.yaml (parâmetros versionados, sem segredos)
+├── config/            # config.yaml e lab.yaml (parâmetros versionados, sem segredos)
 ├── secrets/           # arquivos de segredo locais — NUNCA versionados
-├── docs/              # requisitos, ADRs, runbooks
+├── docs/              # requisitos, ADRs, análises, revisões, incidentes, runbooks
 └── scripts/           # utilitários de operação
 ```
+
+Planejados e nunca implementados (ADR 0032): `trader/` (RF4), `alerts/` (RF5) e `fiscal/` (RFI1–RFI5).
 
 ## 4. Padrões de código
 

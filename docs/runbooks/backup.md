@@ -9,12 +9,13 @@ sh scripts/backup_db.sh
 ```
 
 - Gera `backups/botsolana-AAAAMMDDTHHMMSSZ.dump` (`pg_dump` em formato custom, comprimido). A pasta fica fora do Git e da imagem Docker.
-- Pode rodar com tudo no ar: não para nenhum serviço e não afeta o gate da Fase 0.
+- Pode rodar com tudo no ar: não para nenhum serviço.
+- Precisa de um shell `sh`: Linux, macOS, WSL 2 ou o Git Bash no Windows.
 - O script confere o arquivo com `pg_restore --list` antes de dar o backup por completo.
 - O dump não tem segredos: as senhas dos papéis não entram no `pg_dump` de um banco. Ele tem os dados de mercado e as transações da carteira de teste, que já são públicos na blockchain.
 - Nenhum backup antigo é apagado: a limpeza é manual.
 
-**Frequência recomendada:** uma vez por dia durante a janela de coleta, e antes de qualquer deploy que rode migração. Para uma cópia fora do Mac, copie o arquivo para onde preferir, como um disco externo ou a nuvem.
+**Frequência recomendada:** uma vez por dia durante a janela de coleta, e antes de qualquer deploy que rode migração. Para uma cópia fora do computador, copie o arquivo para onde preferir, como um disco externo ou a nuvem.
 
 ## Conferir um backup sem mexer no banco
 
@@ -33,7 +34,7 @@ docker rm -f restore-check
 
 Só depois de perder o volume. Isso para a coleta, então registre o motivo.
 
-1. Pare os serviços que gravam: `docker compose stop collector screener dashboard`.
+1. Pare os serviços que gravam: `docker compose stop collector screener paper dashboard`.
 2. Se o volume foi perdido, suba só o banco (`docker compose up -d db`): o `01-roles.sh` recria os papéis.
 3. Restaure como administrador, dentro do container:
 

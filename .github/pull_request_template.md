@@ -19,6 +19,6 @@
 - [ ] `ruff`, `mypy`, `bandit` e `pytest` passando (CI verde)
 - [ ] Testes para o comportamento novo
 - [ ] Nenhum segredo, chave ou porta exposta introduzida
-- [ ] Parâmetros de negócio só em `config/config.yaml`
+- [ ] Parâmetros de negócio só em `config/config.yaml` (ou `config/lab.yaml`, no laboratório)
 - [ ] Documentação atualizada (README, ADR ou runbook)
 - [ ] Decisões novas registradas em `docs/adr/`
