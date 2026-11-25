@@ -324,7 +324,7 @@ Arquivo final. Ficaram 13 posições abertas quando o bot parou, e elas não ent
 - **O melhor dia da referência até aqui** (45% de acerto) continua negativo por causa do C4:
   - alvos de +28% e stops de −36,6% em média, com o stop configurado em −15%;
   - na H1, stops de −55% com o stop configurado em −40%.
-- **`report regime`, só como indício:**
+- **`lab regime`, só como indício:**
   - nenhuma faixa do termômetro separa de forma consistente;
   - "resultado recente bom" voltou a vir antes de trades piores: −15,9% na faixa alta. É a 3ª rodada com esse sinal (r2, r3 e r6);
   - ter twitter não ajudou: −8,9% em 61 tokens;
