@@ -1,6 +1,6 @@
 # Política de segurança
 
-Este repositório controla um bot que, na Fase 3, movimenta dinheiro real. Segurança tem prioridade sobre velocidade de entrega.
+Este repositório controla um bot de coleta e simulação. Ele foi encerrado como estudo antes da Fase 3 (ADR 0032), então não movimenta dinheiro real nem guarda chave de carteira. As regras abaixo continuam valendo para quem rodar o projeto. Segurança tem prioridade sobre velocidade de entrega.
 
 ## Reportando um problema
 
@@ -16,7 +16,7 @@ Qualquer segredo que chegou a um commit, log, print ou mensagem é considerado c
 1. **Revogar e trocar** o segredo imediatamente (token de API, token do Telegram, senha do banco ou do painel).
 2. Se for a chave da carteira do bot: transferir o saldo para uma carteira nova e descartar a antiga.
 3. Só depois, limpar o histórico do Git (`git filter-repo`) e forçar a atualização das branches afetadas.
-4. Registrar o incidente em `docs/incidentes/`.
+4. Registrar o incidente em [`docs/incidentes/`](docs/incidentes/README.md).
 
 ## Regras permanentes
 

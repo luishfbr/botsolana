@@ -1,35 +1,22 @@
 # Revisão manual do screener — gate da Fase 1
 
-> Modelo. Preencha depois de revisar a amostra (passo a passo em `docs/runbooks/painel.md`, seção Screener).
+O gate da Fase 1 ("screener avaliou ≥ 200 tokens e o autor revisou manualmente uma amostra de aprovados e reprovados") foi cumprido em 22/10/2026 com a **amostra 2**. A tag é a v0.2.0.
 
-- **Data da revisão:** _a preencher_
-- **Revisor:** Luis Henrique
-- **Amostra:** `/screener/sample.csv?seed=_` — 20 aprovados e 20 nunca aprovados
-- **Versão do screener:** _a preencher (aparece no painel e no CSV)_
-- **Tokens avaliados até a data:** _a preencher (gate: ≥ 200)_
+| Amostra | Data | Versão | Resultado | Arquivo |
+| --- | --- | --- | --- | --- |
+| 1 | 21/10/2026 | `1+1191b5cc` | Reprovada como gate: revelou o erro de medida de liquidez corrigido no ADR 0016 | [amostra 1](fase-1-screener-amostra-1.md) |
+| 2 | 22/10/2026 | `2+1191b5cc` | **Gate cumprido:** 222 tokens avaliados; revisão conferida pelo autor | [amostra 2](fase-1-screener-amostra-2.md) |
 
-## Resultado
+Conclusão que guiou o resto do projeto: **o screener filtra golpe evidente, mas não é sinal de entrada.** Na amostra 2, 16 dos 20 aprovados erraram; os 20 nunca aprovados acertaram.
 
-| Grupo | Acertou | Errou | Taxa de acerto |
-| --- | --- | --- | --- |
-| Aprovados (falso positivo = errou) | | | |
-| Nunca aprovados (falso negativo = errou) | | | |
+Os CSVs preenchidos ficaram com o autor, fora do repositório.
 
-**Critério de "acertou":**
-- **Aprovado:** o token não era golpe evidente nas horas seguintes (sem rug, sem venda impossível, sem dump do criador ou de insiders).
-- **Nunca aprovado:** havia motivo real para descartar o token, mesmo que ele tenha subido depois.
+## Para uma revisão nova
 
-## Erros encontrados
+Passo a passo em `docs/runbooks/painel.md` (seção Screener). Registre num arquivo novo nesta pasta, no formato da amostra 2:
 
-| Mint | Grupo | O que aconteceu | Critério envolvido |
-| --- | --- | --- | --- |
-| | | | |
+- data, revisor, semente da amostra, versão do screener e tokens avaliados;
+- a regra de veredito, fixada **antes** de olhar os casos;
+- a tabela de acertos e erros por grupo, os erros encontrados e as conclusões.
 
-## Conclusões e ajustes propostos
-
-- _Ex.: o top 10 de 30% reprova tokens bons? A liquidez mínima de 10 SOL é alta ou baixa demais?_
-- Qualquer mudança de limite é uma mudança de risco: ela vira decisão do autor, registrada no `config.yaml` com justificativa e, se mudar uma regra, num ADR.
-
-## CSV preenchido
-
-Anexar ao PR da Fase 1, ou colar aqui as linhas com veredito.
+Qualquer mudança de limite é uma mudança de risco: ela vira decisão do autor, registrada no `config.yaml` com justificativa e, se mudar uma regra, num ADR.
