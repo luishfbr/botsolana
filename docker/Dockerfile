@@ -7,7 +7,9 @@
 
 # ---------------------------------------------------------------- builder
 FROM ghcr.io/astral-sh/uv:0.13.10 AS uv
-FROM python:3.15-slim AS builder
+# A versão do Python acompanha `requires-python` do pyproject.toml e o uv.lock (3.12).
+# O Dependabot só propõe patches da 3.12 (.github/dependabot.yml).
+FROM python:3.12-slim AS builder
 
 COPY --from=uv /uv /usr/local/bin/uv
 
@@ -31,7 +33,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --no-dev --no-editable
 
 # ---------------------------------------------------------------- runtime
-FROM python:3.15-slim AS runtime
+FROM python:3.12-slim AS runtime
 
 # Usuário sem privilégios, com UID fixo (facilita permissões em volumes).
 RUN groupadd --system --gid 10001 botsolana \
