@@ -6,7 +6,7 @@
 # Build:  docker compose build
 
 # ---------------------------------------------------------------- builder
-FROM ghcr.io/astral-sh/uv:0.13.10 AS uv
+FROM ghcr.io/astral-sh/uv:0.14.0 AS uv
 # A versão do Python acompanha `requires-python` do pyproject.toml e o uv.lock (3.12).
 # O Dependabot só propõe patches da 3.12 (.github/dependabot.yml).
 FROM python:3.12-slim AS builder
